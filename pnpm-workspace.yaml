@@ -1,0 +1,10 @@
+packages:
+  - payments
+  - vendor/openrampkit/packages/*
+  - vendor/openrampkit/packages/adapters/*
+
+allowBuilds:
+  bufferutil: true
+  keccak: true
+  utf-8-validate: true
+  esbuild: true

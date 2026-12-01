@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+  <title>Entrar · {{ settings.company_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}?v=8">
+  <link rel="icon" href="{{ url_for('static', path='brand/favicon-light.svg') }}" media="(prefers-color-scheme: light)" type="image/svg+xml">
+  <link rel="icon" href="{{ url_for('static', path='brand/favicon-dark.svg') }}" media="(prefers-color-scheme: dark)" type="image/svg+xml">
+  <link rel="icon" href="{{ url_for('static', path='brand/logo-light.png') }}" media="(prefers-color-scheme: light)" type="image/png">
+  <link rel="icon" href="{{ url_for('static', path='brand/logo-dark.png') }}" media="(prefers-color-scheme: dark)" type="image/png">
+</head>
+<body class="auth-page">
+  <main class="card auth-card">
+    <div class="auth-brand">
+      {% set logo_path = 'brand/logo-light.png' if theme == 'claro' else 'brand/logo-dark.png' %}
+      <img class="brand-logo brand-logo-lg" src="{{ url_for('static', path=logo_path) }}" alt="{{ settings.company_name }}">
+      <div>
+        <strong>{{ settings.company_name }}</strong>
+        <div class="muted small">Facturación y links de pago</div>
+      </div>
+    </div>
+    <h1 class="auth-title">Panel de facturación</h1>
+    <p class="auth-sub">Accede para crear facturas y enviar links de pago.</p>
+
+    {% for flash in flashes %}
+      <div class="alert {{ flash.category }}">{{ flash.message }}</div>
+    {% endfor %}
+
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="stack">
+        <div class="field">
+          <label for="username">Usuario o correo</label>
+          <input class="input" id="username" name="username" autocomplete="username" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Entrar</button>
+      </div>
+    </form>
+    <div class="auth-footer"><a href="/forgot-password">¿Olvidaste tu contraseña?</a></div>
+    <div class="auth-footer">Conexión cifrada · Acceso restringido</div>
+  </main>
+</body>
+</html>

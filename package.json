@@ -1,0 +1,17 @@
+{
+  "name": "pasarela",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.10.0",
+  "scripts": {
+    "build": "pnpm --filter '@openrampkit/*' -r build && pnpm --filter payments build",
+    "dev": "pnpm --filter payments dev",
+    "start": "pnpm --filter payments start",
+    "typecheck": "pnpm --filter payments typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Usuarios{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="eyebrow">Superadministración</div>
+    <h1>Usuarios</h1>
+    <p>Crea cuentas, cambia roles, edita correos y envía links de recuperación.</p>
+  </div>
+  <a class="btn btn-primary" href="/admin/users/new">Nuevo usuario</a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2>Cuentas</h2>
+    <span class="small muted">{{ users|length }} cuenta{{ 's' if users|length != 1 else '' }}</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Usuario</th>
+          <th>Correo</th>
+          <th>Rol</th>
+          <th>Estado</th>
+          <th class="num">Facturas</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td>
+            <a class="row-link" href="/admin/users/{{ user.id }}">{{ user.username }}</a>
+            {% if current_user and user.id == current_user.id %}<div class="sub">Tu cuenta</div>{% endif %}
+          </td>
+          <td>{{ user.email or '—' }}</td>
+          <td><span class="badge {{ 'info' if user.role == 'superadmin' else 'neutral' }}">{{ role_labels.get(user.role, user.role) }}</span></td>
+          <td><span class="badge {{ 'success' if user.is_active else 'danger' }}">{{ 'Activa' if user.is_active else 'Inactiva' }}</span></td>
+          <td class="num">{{ invoice_counts.get(user.id, 0) }}</td>
+          <td>
+            <div class="btn-row">
+              <a class="btn btn-sm" href="/admin/users/{{ user.id }}">Editar</a>
+              <form method="post" action="/admin/users/{{ user.id }}/reset-link">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-sm" type="submit" {% if not user.email %}disabled title="Sin correo"{% endif %}>Enviar reset</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

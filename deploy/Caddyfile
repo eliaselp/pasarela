@@ -1,0 +1,72 @@
+{
+  admin off
+  auto_https off
+}
+
+(security_headers) {
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+}
+
+:80 {
+  # Billing: enlaces públicos de factura y assets. El panel y /api quedan
+  # detrás de la allowlist de IPs de Cloudflare.
+  @billing_public {
+    host {$BILLING_DOMAIN}
+    path_regexp public ^/(i/|static/|favicon\.ico$|robots\.txt$)
+  }
+  handle @billing_public {
+    import security_headers
+    reverse_proxy billing:8000 {
+      header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+      header_up X-Forwarded-Proto https
+    }
+  }
+
+  @billing_allowed {
+    host {$BILLING_DOMAIN}
+    header_regexp cf_ip CF-Connecting-IP ^(140\.150\.227\.187|91\.124\.130\.16|185\.143\.228\.115)$
+  }
+  handle @billing_allowed {
+    import security_headers
+    reverse_proxy billing:8000 {
+      header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+      header_up X-Forwarded-Proto https
+    }
+  }
+
+  @billing_host {
+    host {$BILLING_DOMAIN}
+  }
+  handle @billing_host {
+    respond 403
+  }
+
+  # Payments: checkout público con wallets. Las APIs internas de Billing
+  # (/api/checkout, /api/cron) no se exponen a Internet.
+  @payment_private {
+    host {$PAYMENT_DOMAIN}
+    path /api/checkout* /api/cron*
+  }
+  handle @payment_private {
+    respond 404
+  }
+
+  @payment_host {
+    host {$PAYMENT_DOMAIN}
+  }
+  handle @payment_host {
+    import security_headers
+    reverse_proxy payments:3000 {
+      header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+      header_up X-Forwarded-Proto https
+    }
+  }
+
+  respond 404
+}

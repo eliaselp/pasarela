@@ -1,0 +1,218 @@
+"""Configuración central de la aplicación.
+
+Todo se controla por variables de entorno para que el mismo artefacto sirva en
+local, staging y producción. No se guardan secretos en el código.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+from urllib.parse import urlparse
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # --- Aplicación -----------------------------------------------------
+    environment: Literal["local", "staging", "production"] = "local"
+    debug: bool = False
+    log_level: str = "INFO"
+    base_url: str = "http://localhost:8000"
+    allowed_hosts: str = "localhost,127.0.0.1,testserver"
+    secret_key: str = "dev-only-change-this-secret-key"
+    cookie_secure: bool | None = None
+    session_max_age_seconds: int = 8 * 60 * 60
+    display_timezone: str = "UTC"
+    trust_proxy_headers: bool = True
+
+    # --- Administración -------------------------------------------------
+    admin_username: str = "admin"
+    # En producción se usa ADMIN_PASSWORD_HASH. ADMIN_PASSWORD queda solo
+    # para desarrollo local y se hashea en memoria al arrancar.
+    admin_password: str | None = None
+    admin_password_hash: str | None = None
+    login_max_attempts: int = 6
+    login_window_seconds: int = 15 * 60
+
+    # --- Base de datos --------------------------------------------------
+    database_url: str = "sqlite:///./data/billing.db"
+    auto_create_schema: bool = True
+
+    # --- Facturación ----------------------------------------------------
+    invoice_prefix: str = "INV"
+    invoice_link_ttl_days: int = 7
+    default_tax_rate_bps: int = 0
+    company_name: str = "Mi Empresa"
+    company_legal_name: str = "Mi Empresa S.A.S."
+    company_tax_id: str = "NIT / RUC / RFC"
+    company_address: str = "Dirección fiscal"
+    company_email: str = "facturacion@example.com"
+    company_phone: str = ""
+    company_website: str = ""
+    invoice_footer_note: str = (
+        "Pago on-chain en criptomonedas. La liquidación se recibe en USDT en "
+        "BSC o Solana, según la configuración de la cuenta. Los pagos on-chain son finales."
+    )
+    payment_methods_note: str = (
+        "Paga con cualquier cripto desde tu wallet. OpenRampKit calcula la ruta "
+        "de bridge y liquida en USDT en BSC o Solana. Sin comisión de plataforma; "
+        "las comisiones de red y del bridge se muestran en la cotización."
+    )
+
+    # --- OpenRampKit / payments -----------------------------------------
+    openramp_base_url: str = "http://payments:3000"
+    # URL pública del checkout. Se usa en los links que recibe el cliente.
+    openramp_public_url: str = "https://payment.accesscontrol.ink"
+    openramp_api_key: str = ""
+    openramp_webhook_secret: str = ""
+    openramp_webhook_require_signature: bool = True
+    openramp_timeout_seconds: float = 20.0
+    openramp_max_webhook_bytes: int = 1_048_576
+    # Valores iniciales; cada usuario puede fijar su red/wallet en Configuración.
+    openramp_settlement_network: str = ""
+    openramp_settlement_address: str = ""
+
+    # --- Correo ---------------------------------------------------------
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "facturacion@example.com"
+    smtp_from_name: str = "Facturación"
+    smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
+    smtp_timeout_seconds: float = 20.0
+
+    # --- WhatsApp -------------------------------------------------------
+    # El botón wa.me abre WhatsApp con el mensaje listo; no hay envío automático.
+    default_country_code: str = ""
+
+    # --- API interna ----------------------------------------------------
+    billing_api_key: str = ""
+
+    @field_validator("base_url", "openramp_base_url", "openramp_public_url", "openramp_settlement_network", "openramp_settlement_address", mode="after")
+    @classmethod
+    def _strip_trailing_slash(cls, value: str) -> str:
+        return value.rstrip("/")
+
+    @field_validator("secret_key")
+    @classmethod
+    def _secret_not_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("SECRET_KEY no puede estar vacío")
+        return value
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    @property
+    def secure_cookies(self) -> bool:
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return self.base_url.startswith("https://")
+
+    @property
+    def session_cookie_name(self) -> str:
+        # __Host- exige Secure, Path=/ y sin Domain. Solo en producción HTTPS.
+        return "__Host-pb_session" if self.is_production else "pb_session"
+
+    @property
+    def openramp_public_base(self) -> str:
+        return (self.openramp_public_url or self.openramp_base_url).rstrip("/")
+
+    @property
+    def allowed_hosts_list(self) -> list[str]:
+        return [h.strip() for h in self.allowed_hosts.split(",") if h.strip()]
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from_email)
+
+    @property
+    def openramp_configured(self) -> bool:
+        return bool(self.openramp_base_url and self.openramp_api_key)
+
+    @property
+    def admin_configured(self) -> bool:
+        return bool(self.admin_password_hash or self.admin_password)
+
+    def validation_warnings(
+        self,
+        *,
+        openramp_api_key: str | None = None,
+        openramp_public_url: str | None = None,
+    ) -> list[str]:
+        warnings: list[str] = []
+        effective_openramp_key = self.openramp_api_key if openramp_api_key is None else openramp_api_key
+        effective_public_base = (
+            openramp_public_url if openramp_public_url is not None else self.openramp_public_base
+        ).rstrip("/")
+        if self.is_production:
+            if self.secret_key.startswith("dev-only"):
+                warnings.append("SECRET_KEY sigue siendo el valor de desarrollo.")
+            if not self.base_url.startswith("https://"):
+                warnings.append("BASE_URL debería usar HTTPS en producción.")
+            if not self.secure_cookies:
+                warnings.append("Las cookies de sesión no están marcadas como Secure.")
+            if not self.admin_password_hash:
+                warnings.append("ADMIN_PASSWORD_HASH no está configurado.")
+            if not effective_openramp_key:
+                warnings.append("OpenRampKit aún no tiene app key configurada.")
+            if self.debug:
+                warnings.append("DEBUG debe ser false en producción.")
+            if not self.openramp_webhook_require_signature:
+                warnings.append("El webhook debe exigir firma en producción.")
+            if "*" in self.allowed_hosts_list:
+                warnings.append("ALLOWED_HOSTS no debe contener '*' en producción.")
+            if self.admin_password and not self.admin_password_hash:
+                warnings.append("ADMIN_PASSWORD en claro no debe usarse en producción.")
+            if not effective_public_base.startswith("https://"):
+                warnings.append("La URL pública de OpenRampKit debe usar HTTPS en producción.")
+            if not self.openramp_webhook_secret or len(self.openramp_webhook_secret) < 16:
+                warnings.append("OPENRAMP_WEBHOOK_SECRET no está configurado (mínimo 16 caracteres).")
+        if not self.smtp_configured:
+            warnings.append("SMTP no configurado: el envío de correo está deshabilitado.")
+        if not self.billing_api_key:
+            warnings.append("BILLING_API_KEY vacío: la API de integración está deshabilitada.")
+        return warnings
+
+    def ensure_production_safety(self) -> None:
+        """Falla rápido ante configuraciones peligrosas en producción."""
+        if not self.is_production:
+            return
+        if self.secret_key.startswith("dev-only") or len(self.secret_key) < 32:
+            raise RuntimeError("Configura un SECRET_KEY aleatorio de al menos 32 caracteres.")
+        parsed = urlparse(self.base_url)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise RuntimeError("BASE_URL debe ser una URL HTTPS válida en producción.")
+        if not self.secure_cookies:
+            raise RuntimeError("COOKIE_SECURE debe ser true en producción.")
+        if self.debug:
+            raise RuntimeError("DEBUG debe ser false en producción.")
+        if not self.admin_password_hash:
+            raise RuntimeError("ADMIN_PASSWORD_HASH es obligatorio en producción.")
+        if self.admin_password:
+            raise RuntimeError("No uses ADMIN_PASSWORD en claro en producción; usa ADMIN_PASSWORD_HASH.")
+        if not self.allowed_hosts_list or "*" in self.allowed_hosts_list:
+            raise RuntimeError("ALLOWED_HOSTS debe listar dominios explícitos en producción.")
+        if not self.openramp_webhook_require_signature:
+            raise RuntimeError("OPENRAMP_WEBHOOK_REQUIRE_SIGNATURE debe ser true en producción.")
+        if not self.openramp_public_base.startswith("https://"):
+            raise RuntimeError("OPENRAMP_PUBLIC_URL debe ser HTTPS en producción.")
+        if not self.openramp_webhook_secret or len(self.openramp_webhook_secret) < 16:
+            raise RuntimeError("OPENRAMP_WEBHOOK_SECRET debe tener al menos 16 caracteres en producción.")
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,43 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+billing/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Node / Next
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+dist/
+**/dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Deployment artifacts
+backups/
+*.log
+
+# pnpm store
+.pnpm-store/

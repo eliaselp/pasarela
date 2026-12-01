@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Usuario creado{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="eyebrow">Superadministración</div>
+    <h1>Usuario creado</h1>
+    <p>Guarda la API key ahora; no se vuelve a mostrar.</p>
+  </div>
+  <a class="btn" href="/admin/users">Volver a usuarios</a>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <dl class="kv">
+      <dt>Usuario</dt><dd class="mono">{{ user.username }}</dd>
+      <dt>Correo</dt><dd>{{ user.email or '—' }}</dd>
+      <dt>Rol</dt><dd>{{ role_labels.get(user.role, user.role) }}</dd>
+      <dt>Estado</dt><dd>{{ 'Activa' if user.is_active else 'Inactiva' }}</dd>
+      <dt>Webhook de Billing</dt><dd class="mono">{{ webhook_url }}</dd>
+    </dl>
+
+    {% if api_key %}
+    <div class="alert warning mt-2">
+      <strong>API key de integración.</strong> Cópiala ahora. No se guarda en texto claro y no se puede recuperar después.
+    </div>
+    <div class="field">
+      <label>API key</label>
+      <input class="input mono" value="{{ api_key }}" readonly>
+    </div>
+    {% else %}
+    <div class="alert info mt-2">Esta cuenta se creó sin API key de integración.</div>
+    {% endif %}
+
+    <div class="btn-row mt-2">
+      <a class="btn btn-primary" href="/admin/users/{{ user.id }}">Editar cuenta</a>
+      <a class="btn" href="/admin/users">Lista de usuarios</a>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

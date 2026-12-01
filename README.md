@@ -1,0 +1,154 @@
+# Pasarela · Billing + OpenRampKit
+
+Pasarela es una pila de facturación y cobro **on-chain** que combina:
+
+- **Billing** (FastAPI + SQLite): facturas, clientes, PDFs, correo, panel y webhooks.
+- **Payments** (Next.js + OpenRampKit): checkout con wallet EVM o Solana y bridge a **USDT**.
+- **OpenRampKit** (MIT, vendorizado): planner y adaptador Relay para mover cualquier cripto desde la wallet del pagador.
+
+> **Alcance actual:** solo *bridge* desde wallet. No hay onramp, tarjeta, banco ni efectivo. La liquidación se configura en **USDT en BNB Smart Chain (BEP-20)** o **USDT en Solana (SPL)**.
+
+## Cómo funciona
+
+```text
+Cliente                         Billing (FastAPI)                 Payments (Next.js)              Relay
+  │                                  │                                  │                         │
+  │  abre /i/<token>                 │                                  │                         │
+  │─────────────────────────────────>│                                  │                         │
+  │  pulsa Pagar                     │                                  │                         │
+  │─────────────────────────────────>│  POST /api/checkout (app key)    │                         │
+  │                                  │─────────────────────────────────>│  sessions.create         │
+  │                                  │                                  │────────────────────────>│
+  │                                  │  {checkoutUrl, sessionId}        │                         │
+  │                                  │<─────────────────────────────────│                         │
+  │  302 a /checkout                 │                                  │                         │
+  │<─────────────────────────────────│                                  │                         │
+  │  conecta wallet + firma          │                                  │  quote EXACT_OUTPUT      │
+  │────────────────────────────────────────────────────────────────────>│────────────────────────>│
+  │                                  │                                  │  bridge a USDT          │
+  │                                  │  webhook session.succeeded       │                         │
+  │                                  │<─────────────────────────────────│                         │
+  │                                  │  factura = pagada                │                         │
+```
+
+1. Billing crea una factura en USD.
+2. El cliente abre el enlace público y pulsa **Pagar**.
+3. Billing pide a Payments una sesión de checkout con el importe exacto y la wallet de liquidación del usuario.
+4. Payments crea una sesión de OpenRampKit con `allowedMethods: ['wallet']`, destino USDT (BSC o Solana) e `amountSide: 'destination'`.
+5. El checkout conecta una wallet EVM (wagmi/RainbowKit) o Solana (Wallet Standard). OpenRampKit cotiza la ruta con Relay y muestra el input, el fee y el mínimo garantizado.
+6. El cliente firma. Relay hace el swap/bridge y entrega **USDT exacto** en la dirección configurada.
+7. Payments envía `session.succeeded` firmado a Billing. Billing acredita la factura una sola vez.
+
+## Por qué este diseño
+
+- **Sin custodia:** las claves de wallet y proveedores no pasan por Billing. El navegador solo recibe el secreto de una sesión.
+- **Liquidación exacta:** se cotiza por `amountSide: 'destination'`; el importe de la factura es lo que debe llegar, no lo que se envía.
+- **Sin comisión de plataforma:** OpenRampKit no añade fee. Relay cobra su fee de bridge y la red cobra gas; ambos aparecen en la cotización.
+- **Solo on-chain:** no se usan proveedores fiat/onramp. Todo el flujo es wallet → bridge → USDT.
+- **Doble red de liquidación:** BSC (USDT BEP-20, 18 decimales) o Solana (USDT SPL, 6 decimales), configurable por usuario en Billing.
+- **Webhooks firmados:** Standard Webhooks (HMAC-SHA256) y deduplicación por `event.id` + `session.id`.
+
+## Estructura
+
+```text
+.
+├── billing/                  # FastAPI, panel, facturas, PDFs, webhooks
+├── payments/                 # Next.js: checkout + OpenRampKit server
+│   ├── app/api/openramp/     # handler de OpenRampKit
+│   ├── app/api/checkout/     # API interna Billing -> Payments
+│   └── app/checkout/         # UI con wagmi + Solana
+├── vendor/openrampkit/       # OpenRampKit MIT vendorizado (parche mínimo de amountSide)
+├── deploy/Caddyfile          # Billing/Billing admin + payment público
+├── docker-compose.yml        # Caddy, cloudflared, billing, payments, Redis, sweeper
+└── docs/
+```
+
+## Configuración de liquidación
+
+En Billing → **Configuración → OpenRampKit**:
+
+- **Red de liquidación:** `USDT · BNB Smart Chain (BEP-20)` o `USDT · Solana (SPL)`.
+- **Wallet de liquidación:** dirección propia donde quieres recibir USDT.
+
+La dirección se valida contra la red. No se generan wallets ni se guardan claves privadas. El checkout usa esa dirección como destino de OpenRampKit.
+
+## Puesta en marcha (desarrollo)
+
+Requisitos: Docker + Docker Compose. No necesitas Node ni Python en el host.
+
+```bash
+cp .env.example .env
+# rellena los secretos (nunca los subas)
+docker compose build
+docker compose up -d
+```
+
+Para desarrollo local sin Cloudflare, puedes ejecutar los servicios y probar por HTTP; en producción se usa el túnel.
+
+### Pruebas de Billing
+
+```bash
+docker run --rm -v "$PWD/billing:/app" -w /app python:3.12-slim \
+  bash -lc 'pip install -q -r requirements.lock pytest==9.1.1 respx==0.23.1 && pytest -q'
+```
+
+### Build de Payments
+
+```bash
+docker build -f payments/Dockerfile -t pasarela-payments .
+```
+
+## Producción
+
+1. Copia `.env.example` a `.env` y genera secretos fuertes.
+2. Configura `BILLING_DOMAIN`, `PAYMENT_DOMAIN`, `CLOUDFLARE_TUNNEL_TOKEN` y `PAY_PUBLIC_URL`.
+3. Asegúrate de que el túnel de Cloudflare enruta ambos dominios a `caddy:80`.
+4. `docker compose up -d --build`.
+5. Entra a `https://billing.<dominio>` y configura la red y wallet de liquidación.
+6. Crea una factura de prueba y verifica la cotización antes de cobrar.
+
+### Variables críticas
+
+| Variable | Uso |
+|---|---|
+| `OPENRAMP_SECRET` | Firma sesiones/start URLs. 32+ caracteres. |
+| `OPENRAMP_APP_KEY` | Billing → Payments. Solo server-to-server. |
+| `OPENRAMP_API_KEY` | Igual valor que `OPENRAMP_APP_KEY`, leído por Billing. |
+| `OPENRAMP_WEBHOOK_SECRET` | Firma Standard Webhooks Payments → Billing. `whsec_...` |
+| `REDIS_PASSWORD` | Redis de sesiones de OpenRampKit. |
+| `CRON_SECRET` | Sweeper → `/api/cron`. |
+| `RELAY_API_KEY` | Recomendado. Relay exige API key para quotes bajo su política; keyless puede funcionar hoy pero puede fallar. |
+| `LIFI_ENABLED` | `false` por defecto. Actívalo solo si quieres un segundo router (añade su fee). |
+
+Genera valores con:
+
+```bash
+openssl rand -hex 32
+openssl rand -base64 32
+```
+
+## Seguridad
+
+- **Ningún secreto en el repositorio.** `.env` está ignorado; `.env.example` solo tiene placeholders.
+- Billing guarda la app key en su base de datos y la enmascara en la UI; nunca la envía al navegador.
+- Payments no expone `/api/checkout` ni `/api/cron` a Internet; Caddy los bloquea.
+- El webhook se verifica con HMAC-SHA256 sobre el cuerpo crudo y se deduplica.
+- El navegador solo recibe el client secret de una sesión; no puede elegir usuario ni destino.
+- No se usan claves privadas ni custodia: la wallet del cliente firma; Relay entrega a la wallet del comercio.
+- Revisa `docs/SECURITY.md` antes de producción.
+
+## Límites y notas
+
+- **Solo bridge:** no hay onramp/fiat. Si el usuario no tiene cripto en una wallet compatible, no puede pagar.
+- **Relay keyless:** funciona en pruebas, pero configura `RELAY_API_KEY` para producción. Sin key, Relay puede rechazar quotes.
+- **Fees:** OpenRampKit/Pasarela no cobran comisión propia. Relay y la red cobran; se muestran antes de firmar.
+- **Exactitud:** la cotización es `EXACT_OUTPUT`; el mínimo garantizado se muestra. Si el bridge entregara menos, la factura queda parcial y se revisa.
+- **LIFI** está desactivado por defecto para no añadir su fee de agregador. Actívalo solo como fallback.
+- **No hay recuperación de claves:** la wallet de liquidación es tuya; si la pierdes, los fondos se pierden.
+- **Prueba primero con importes mínimos.**
+
+## Licencia y atribución
+
+- Código de Pasarela/Billing: MIT (ver `billing/LICENSE`).
+- OpenRampKit: MIT, upstream <https://github.com/yosriady/openrampkit>. La copia vendorizada conserva su licencia y README en `vendor/openrampkit/`.
+- Cambio local en OpenRampKit: `FlowOptions.amountSide` para cotizar por importe de destino (`vendor/openrampkit/packages/client/src/controller.ts` y `packages/web/src/view.ts`). Documentado para que pueda upstreamearse.

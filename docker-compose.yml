@@ -1,0 +1,141 @@
+name: pasarela
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$${REDIS_PASSWORD}\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - redis_data:/data
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+
+  billing:
+    build:
+      context: ./billing
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/billing.db
+      AUTO_CREATE_SCHEMA: "true"
+      WEB_WORKERS: "1"
+      OPENRAMP_BASE_URL: http://payments:3000
+    volumes:
+      - billing_data:/data
+    networks:
+      - edge
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
+
+  payments:
+    build:
+      context: .
+      dockerfile: payments/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      BILLING_WEBHOOK_URL: http://billing:8000/webhooks/openrampkit
+    networks:
+      - edge
+      - data
+    expose:
+      - "3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
+
+  sweeper:
+    image: alpine:3.21
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          wget -q -O /dev/null --header="Authorization: Bearer $${CRON_SECRET}" --post-data="" http://payments:3000/api/cron || true
+          sleep 60
+        done
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET is required}
+    networks:
+      - edge
+    depends_on:
+      payments:
+        condition: service_healthy
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2.11.4-alpine
+    restart: unless-stopped
+    environment:
+      BILLING_DOMAIN: ${BILLING_DOMAIN:?BILLING_DOMAIN is required}
+      PAYMENT_DOMAIN: ${PAYMENT_DOMAIN:?PAYMENT_DOMAIN is required}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    depends_on:
+      billing:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+    logging: *default-logging
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+      TUNNEL_TRANSPORT_PROTOCOL: http2
+    networks:
+      - edge
+    depends_on:
+      caddy:
+        condition: service_started
+    logging: *default-logging
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  billing_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

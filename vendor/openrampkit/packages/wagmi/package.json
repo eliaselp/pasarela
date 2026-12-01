@@ -1,0 +1,59 @@
+{
+  "name": "@openrampkit/wagmi",
+  "version": "0.0.1",
+  "description": "wagmi wallet adapter for OpenRampKit",
+  "keywords": [
+    "onramp",
+    "openrampkit",
+    "wagmi",
+    "wallet"
+  ],
+  "homepage": "https://github.com/yosriady/openrampkit/tree/main/docs/adapters/wagmi.md",
+  "bugs": {
+    "url": "https://github.com/yosriady/openrampkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yosriady/openrampkit.git",
+    "directory": "packages/wagmi"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@openrampkit/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@wagmi/core": "^2.0.0",
+    "viem": "^2.0.0"
+  },
+  "devDependencies": {
+    "@wagmi/core": "^2.17.0",
+    "viem": "^2.30.0"
+  }
+}

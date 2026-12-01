@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar usuario' if user else 'Nuevo usuario' }}{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="eyebrow">Superadministración</div>
+    <h1>{{ 'Editar usuario' if user else 'Nuevo usuario' }}</h1>
+    <p>{{ 'Actualiza los datos de la cuenta.' if user else 'Crea una cuenta de acceso a Billing.' }}</p>
+  </div>
+  <a class="btn" href="/admin/users">Volver</a>
+</div>
+
+{% if error %}
+<div class="alert error">{{ error }}</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-body">
+    <form method="post" action="{{ '/admin/users/' ~ user.id if user else '/admin/users' }}" class="stack" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="username">Usuario</label>
+          <input class="input" id="username" name="username" value="{{ user.username if user else '' }}" required minlength="3" maxlength="80" autocomplete="off">
+          <span class="hint">Letras, números, punto, guion o guion bajo. Se guarda en minúsculas.</span>
+        </div>
+        <div class="field">
+          <label for="email">Correo</label>
+          <input class="input" id="email" name="email" type="email" value="{{ user.email if user and user.email else '' }}" maxlength="320" autocomplete="off">
+          <span class="hint">Necesario para enviar links de recuperación.</span>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="role">Rol</label>
+          <select class="select" id="role" name="role">
+            {% for value, label in roles %}
+            <option value="{{ value }}" {% if (user and user.role == value) or (not user and value == 'user') %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <span class="hint">El superadministrador puede gestionar usuarios; el usuario normal mantiene las funciones actuales.</span>
+        </div>
+        <div class="field">
+          <label class="checkbox" style="margin-top:30px">
+            <input type="checkbox" name="is_active" {% if not user or user.is_active %}checked{% endif %}>
+            Cuenta activa
+          </label>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="password">{{ 'Nueva contraseña (opcional)' if user else 'Contraseña' }}</label>
+          <input class="input" id="password" name="password" type="password" minlength="12" {% if not user %}required{% endif %} autocomplete="new-password">
+          <span class="hint">Mínimo 12 caracteres. Si la dejas vacía en una edición, no cambia.</span>
+        </div>
+        <div class="field">
+          <label for="confirm_password">Confirmar contraseña</label>
+          <input class="input" id="confirm_password" name="confirm_password" type="password" minlength="12" {% if not user %}required{% endif %} autocomplete="new-password">
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit">{{ 'Guardar cambios' if user else 'Crear usuario' }}</button>
+        <a class="btn" href="/admin/users">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if user and user.email %}
+<div class="card card-pad mt-2">
+  <h3 class="mb-1">Recuperación de contraseña</h3>
+  <p class="small muted">Envía un link de un solo uso al correo de esta cuenta.</p>
+  <form method="post" action="/admin/users/{{ user.id }}/reset-link">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn" type="submit">Enviar link de recuperación a {{ user.email }}</button>
+  </form>
+</div>
+{% endif %}
+
+{% endblock %}
