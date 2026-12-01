@@ -111,8 +111,21 @@ export function Checkout() {
                   La sesión terminó. Billing recibirá el webhook firmado y actualizará la factura.
                 </p>
               </div>
+            ) : !wallet ? (
+              <div className="stack">
+                <h2>Conecta tu wallet</h2>
+                <p className="muted">
+                  Conecta una wallet EVM o Solana para cotizar el bridge. Después podrás elegir el
+                  token y la red de origen.
+                </p>
+              </div>
             ) : (
-              <OpenRampProvider baseUrl="/api/openramp" wallet={wallet} theme={darkTheme({ accent: '#34d399' })}>
+              <OpenRampProvider
+                key={`${isConnected ? 'evm' : ''}:${solAddress ?? ''}`}
+                baseUrl="/api/openramp"
+                wallet={wallet}
+                theme={darkTheme({ accent: '#34d399' })}
+              >
                 <OpenRampEmbedded
                   clientSecret={credential}
                   flow={{ amount, amountSide: 'destination' }}
