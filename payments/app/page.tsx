@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   title: 'Pasarela · Payments',
   description: 'Servicio de checkout on-chain con OpenRampKit y Relay.',
