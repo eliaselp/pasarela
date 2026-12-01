@@ -21,7 +21,7 @@ def test_password_hash_roundtrip():
 
 def test_webhook_standard_signature():
     body = b'{"type":"session.succeeded"}'
-    secret = "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+    secret = "whsec_" + base64.b64encode(b"pasarela-test-only-secret").decode()
     event_id = "evt_test_1"
     timestamp = "1796130000"
     key = base64.b64decode(secret[6:])
@@ -105,7 +105,7 @@ def test_production_safety_requires_hash_and_signature(settings):
         "openramp_base_url": "http://caddy:8080",
         "openramp_public_url": "https://pay.example.com",
         "openramp_api_key": "key",
-        "openramp_webhook_secret": "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "openramp_webhook_secret": "whsec_" + base64.b64encode(b"pasarela-test-only-secret").decode(),
         "openramp_webhook_require_signature": True,
         "debug": False,
     }

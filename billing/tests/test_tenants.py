@@ -186,7 +186,7 @@ def test_scoped_webhook_uses_only_tenant_openramp_key(app, client):
     invalid = post_webhook(
         client,
         other_event,
-        secret="whsec_invalid_secret_1234567890",
+        secret="not-a-valid-secret",
         path=f"/webhooks/openrampkit/{webhook_token}",
     )
     assert invalid.status_code == 401

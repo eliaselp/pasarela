@@ -122,7 +122,7 @@ def add_attempt(
     return attempt
 
 
-TEST_WEBHOOK_SECRET = "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+TEST_WEBHOOK_SECRET = "whsec_" + base64.b64encode(b"pasarela-test-only-secret").decode()
 
 
 def checkout_payload(session_id: str, amount: str = "10.00", network: str = "bsc") -> dict:

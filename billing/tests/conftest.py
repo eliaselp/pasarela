@@ -10,6 +10,7 @@ from app.config import Settings
 from app.main import create_app
 from app.security import hash_password
 from app.users import default_user
+from tests.helpers import TEST_WEBHOOK_SECRET
 
 
 @pytest.fixture()
@@ -40,7 +41,7 @@ def settings(tmp_path: Path) -> Settings:
         openramp_base_url="https://openramp.test",
         openramp_public_url="https://payment.test",
         openramp_api_key="test-openramp-key",
-        openramp_webhook_secret="whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        openramp_webhook_secret=TEST_WEBHOOK_SECRET,
         openramp_webhook_require_signature=True,
         openramp_timeout_seconds=5,
         openramp_settlement_network="bsc",
