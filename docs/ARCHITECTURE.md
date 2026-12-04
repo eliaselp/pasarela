@@ -23,11 +23,11 @@
 1. Billing `POST /api/checkout` a Payments con `X-App-Key` (solo red interna).
 2. Payments valida la app key del tenant, que `tenantId` coincida, la red/activo/dirección, y crea una sesión OpenRampKit:
    - `destination`: USDT o USDC en BSC o Solana (una sola pareja por usuario).
-   - `amountBounds`: importe exacto de la factura.
+   - `amountSide`: `destination`; el importe de la factura es lo que debe llegar.
    - `allowedMethods`: `['wallet']`.
    - `ttlMinutes`: hasta 7 días.
 3. Payments devuelve un `checkoutUrl` con el client secret de la sesión. El tenant queda en `session.userId` y el estado solo es legible con la clave de ese tenant.
-4. El cliente abre el checkout, conecta wallet y paga.
+4. El cliente abre el checkout, conecta una wallet EVM o Solana y elige el token de origen. La UI muestra el token nativo y USDC de cada red, y **“¿No ves tu token? Paga con otro”** carga la lista de tokens verificados de Relay para las redes que esa wallet puede firmar (hasta ~50 por red). El destino no cambia.
 5. OpenRampKit cotiza `EXACT_OUTPUT` contra Relay. La UI muestra input, output y fees.
 6. Relay entrega USDT o USDC. OpenRampKit valida la entrega y emite `session.succeeded`.
 7. Payments firma el webhook y lo envía a `billing:8000/webhooks/openrampkit`.

@@ -3,7 +3,7 @@
 Pasarela es una pila de facturación y cobro **on-chain** que combina:
 
 - **Billing** (FastAPI + SQLite): facturas, clientes, PDFs, correo, panel y webhooks.
-- **Payments** (Next.js + OpenRampKit): checkout con wallet EVM o Solana y bridge a **USDT**.
+- **Payments** (Next.js + OpenRampKit): checkout con wallet EVM o Solana y bridge a **USDT o USDC**.
 - **OpenRampKit** (MIT, vendorizado): planner y adaptador Relay para mover cualquier cripto desde la wallet del pagador.
 
 > **Alcance actual:** solo *bridge* desde wallet. No hay onramp, tarjeta, banco ni efectivo. La liquidación se configura en **USDT o USDC**, en **BNB Smart Chain (BEP-20)** o **Solana (SPL)**, y solo una pareja moneda/red por usuario.
@@ -25,7 +25,7 @@ Cliente                         Billing (FastAPI)                 Payments (Next
   │<─────────────────────────────────│                                  │                         │
   │  conecta wallet + firma          │                                  │  quote EXACT_OUTPUT      │
   │────────────────────────────────────────────────────────────────────>│────────────────────────>│
-  │                                  │                                  │  bridge a USDT          │
+  │                                  │                                  │  bridge a USDT/USDC     │
   │                                  │  webhook session.succeeded       │                         │
   │                                  │<─────────────────────────────────│                         │
   │                                  │  factura = pagada                │                         │
@@ -34,9 +34,9 @@ Cliente                         Billing (FastAPI)                 Payments (Next
 1. Billing crea una factura en USD.
 2. El cliente abre el enlace público y pulsa **Pagar**.
 3. Billing pide a Payments una sesión de checkout con el importe exacto y la wallet de liquidación del usuario.
-4. Payments crea una sesión de OpenRampKit con `allowedMethods: ['wallet']`, destino USDT (BSC o Solana) e `amountSide: 'destination'`.
+4. Payments crea una sesión de OpenRampKit con `allowedMethods: ['wallet']`, destino USDT/USDC (BSC o Solana) e `amountSide: 'destination'`.
 5. El checkout conecta una wallet EVM (wagmi/RainbowKit) o Solana (Wallet Standard). OpenRampKit cotiza la ruta con Relay y muestra el input, el fee y el mínimo garantizado.
-6. El cliente firma. Relay hace el swap/bridge y entrega **USDT exacto** en la dirección configurada.
+6. El cliente firma. Relay hace el swap/bridge y entrega **el activo exacto** configurado (USDT o USDC) en la dirección de liquidación.
 7. Payments envía `session.succeeded` firmado a Billing. Billing acredita la factura una sola vez.
 
 Cada usuario de Billing tiene su propia app key `ork_...` y su propio tenant. Payment rechaza que una clave opere sobre sesiones de otro usuario. La clave se rota desde **Configuración → OpenRampKit → Rotar clave de Payment**; la anterior se revoca al instante.
@@ -46,8 +46,9 @@ Cada usuario de Billing tiene su propia app key `ork_...` y su propio tenant. Pa
 - **Sin custodia:** las claves de wallet y proveedores no pasan por Billing. El navegador solo recibe el secreto de una sesión.
 - **Liquidación exacta:** se cotiza por `amountSide: 'destination'`; el importe de la factura es lo que debe llegar, no lo que se envía.
 - **Sin comisión de plataforma:** OpenRampKit no añade fee. Relay cobra su fee de bridge y la red cobra gas; ambos aparecen en la cotización.
-- **Solo on-chain:** no se usan proveedores fiat/onramp. Todo el flujo es wallet → bridge → USDT.
-- **Doble red de liquidación:** BSC (USDT BEP-20, 18 decimales) o Solana (USDT SPL, 6 decimales), configurable por usuario en Billing.
+- **Solo on-chain:** no se usan proveedores fiat/onramp. Todo el flujo es wallet → bridge → USDT/USDC.
+- **Cobertura amplia de origen:** el checkout ofrece el token nativo y USDC de cada red soportada, más todos los tokens verificados que Relay devuelve para las 10 redes EVM y Solana (hasta ~50 por red) en **“¿No ves tu token? Paga con otro”**. La lista se pide al servidor y se cachea; no se consultan saldos de todos los tokens.
+- **Una sola pareja de liquidación:** BSC (USDT o USDC BEP-20; USDC tiene 18 decimales) o Solana (USDT o USDC SPL; 6 decimales), configurable por usuario en Billing. El pagador puede usar cualquier token de origen; tú recibes siempre la misma pareja elegida.
 - **Webhooks firmados:** Standard Webhooks (HMAC-SHA256) y deduplicación por `event.id` + `session.id`.
 
 ## Estructura
@@ -70,7 +71,7 @@ Cada usuario de Billing tiene su propia app key `ork_...` y su propio tenant. Pa
 En Billing → **Configuración → OpenRampKit**:
 
 - **Moneda y red de liquidación:** una sola opción: `USDT/USDC · BNB Smart Chain` o `USDT/USDC · Solana`.
-- **Wallet de liquidación:** dirección propia donde quieres recibir USDT.
+- **Wallet de liquidación:** dirección propia donde quieres recibir USDT o USDC, según la pareja elegida.
 
 La dirección se valida contra la red y el activo. No se generan wallets ni se guardan claves privadas. El checkout usa esa dirección como destino de OpenRampKit.
 
@@ -148,6 +149,7 @@ La API JSON de Billing está documentada en [`docs/BILLING-API.md`](docs/BILLING
 
 - **Solo bridge:** no hay onramp/fiat. Si el usuario no tiene cripto en una wallet compatible, no puede pagar.
 - **Relay keyless:** funciona en pruebas, pero configura `RELAY_API_KEY` para producción. Sin key, Relay puede rechazar quotes.
+- **Billing vs. Relay:** Billing no llama a Relay. Login, usuarios, facturas, PDFs, enlaces de pago y API funcionan sin `RELAY_API_KEY`. Lo que depende de Relay es la cotización del checkout: sin key puede fallar o ser intermitente y el cliente no podrá pagar.
 - **Fees:** OpenRampKit/Pasarela no cobran comisión propia. Relay y la red cobran; se muestran antes de firmar.
 - **Exactitud:** la cotización es `EXACT_OUTPUT`; el mínimo garantizado se muestra. Si el bridge entregara menos, la factura queda parcial y se revisa.
 - **LIFI** está desactivado por defecto para no añadir su fee de agregador. Actívalo solo como fallback.
