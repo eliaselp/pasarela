@@ -105,7 +105,6 @@ export async function POST(request: Request) {
         decimals: settlement.decimals,
         address: settlementAddress,
       },
-      amountBounds: { min: amount, max: amount, currency: settlement.symbol },
       allowedMethods: ['wallet'],
       ttlMinutes,
       metadata,
