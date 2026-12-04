@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.app_settings import ensure_user_payment_key
 from app.db import get_db
+from app.openramp import OpenRampKitError
 from app.models import User
 from app.security import verify_csrf
 from app.users import (
@@ -110,6 +112,10 @@ async def user_create(request: Request, db: Session = Depends(get_db)):
             user.is_active = False
             db.commit()
             db.refresh(user)
+        try:
+            ensure_user_payment_key(db, request.app.state.settings, user.id, actor="system")
+        except OpenRampKitError:
+            logger.warning("No se pudo provisionar la clave de Payment para el usuario %s", user.id)
     except UserError as exc:
         return render(
             request,

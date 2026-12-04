@@ -1,4 +1,3 @@
-import { Redis } from 'ioredis'
 import { lifi } from '@openrampkit/adapter-lifi'
 import { mockAdapter } from '@openrampkit/adapter-mock'
 import { relay } from '@openrampkit/adapter-relay'
@@ -9,6 +8,7 @@ import {
   memoryStore,
   redisStore,
 } from '@openrampkit/server'
+import { getRedis } from './redis'
 
 const PUBLIC_ORIGIN = (process.env.PAY_PUBLIC_URL || 'https://payment.accesscontrol.ink').replace(/\/$/, '')
 const BASE_URL = `${PUBLIC_ORIGIN}/api/openramp`
@@ -67,7 +67,7 @@ function buildStore() {
     }
     return memoryStore()
   }
-  const client = new Redis(url) as unknown as Parameters<typeof fromNodeRedis>[0]
+  const client = getRedis() as unknown as Parameters<typeof fromNodeRedis>[0]
   return redisStore(fromNodeRedis(client), {
     prefix: 'pasarela:',
     sessionTtlSec: 7 * 24 * 3600,
@@ -94,6 +94,9 @@ export function getOpenRamp(): ReturnType<typeof createOpenRamp> {
   const webhookSecret = process.env.OPENRAMP_WEBHOOK_SECRET
   if (process.env.NODE_ENV === 'production' && (!webhookUrl || !webhookSecret)) {
     throw new Error('BILLING_WEBHOOK_URL y OPENRAMP_WEBHOOK_SECRET son obligatorios en producción.')
+  }
+  if (process.env.NODE_ENV === 'production' && (process.env.OPENRAMP_MASTER_KEY || '').length < 32) {
+    throw new Error('OPENRAMP_MASTER_KEY debe tener al menos 32 caracteres en producción.')
   }
 
   const adapters = buildAdapters()

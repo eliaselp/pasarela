@@ -51,7 +51,7 @@
   # (/api/checkout, /api/cron) no se exponen a Internet.
   @payment_private {
     host {$PAYMENT_DOMAIN}
-    path /api/checkout* /api/cron*
+    path /api/checkout* /api/cron* /api/admin*
   }
   handle @payment_private {
     respond 404

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Clave de Payment rotada{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="eyebrow">Seguridad</div>
+    <h1>Clave de Payment rotada</h1>
+    <p>La clave anterior dejó de funcionar. Guarda esta clave ahora: no se volverá a mostrar.</p>
+  </div>
+  <a class="btn" href="/admin/settings">Volver</a>
+</div>
+
+<div class="card card-pad stack">
+  <label class="small muted">Nueva app key de este usuario</label>
+  <div class="link-box">
+    <input id="new-payment-key" class="mono" value="{{ new_key }}" readonly autocomplete="off">
+    <button class="btn btn-sm" type="button" data-copy="#new-payment-key">Copiar</button>
+  </div>
+  <div class="alert warning mb-0">
+    Esta clave es server-to-server. No la publiques, no la pegues en el chat y no la subas a Git.
+    Se usa para aislar tus sesiones de Payment de las de otros usuarios de Billing.
+  </div>
+</div>
+{% endblock %}

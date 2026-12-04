@@ -15,14 +15,17 @@ from sqlalchemy.orm import Session
 from app.app_settings import (
     SETTLEMENTS,
     OPENRAMP_SETTLEMENT_ADDRESS_KEY,
+    OPENRAMP_SETTLEMENT_ASSET_KEY,
     OPENRAMP_SETTLEMENT_NETWORK_KEY,
-    normalize_settlement_network,
-    settlement_address_valid,
     build_openramp_client,
+    ensure_user_payment_key,
     get_openramp_config,
     get_openramp_configured,
     get_reply_to_email,
+    normalize_settlement_option,
+    rotate_user_payment_key,
     set_user_setting,
+    settlement_address_valid,
 )
 from app.config import Settings
 from app.db import get_db
@@ -615,18 +618,18 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
     require_admin(request)
     settings = get_settings(request)
     user = get_current_user(request, db)
+    key_error = None
+    try:
+        ensure_user_payment_key(db, settings, user.id, actor=user.username)
+    except OpenRampKitError as exc:
+        key_error = str(exc)
     openramp_cfg = get_openramp_config(db, settings, user.id)
     openramp_ok = False
     openramp_error = None
     openramp_pairs = 0
-    if openramp_cfg.configured:
+    if openramp_cfg.base_url and openramp_cfg.api_key and openramp_cfg.master_key:
         try:
-            probe = OpenRampKitClient(
-                openramp_cfg.base_url,
-                openramp_cfg.api_key,
-                timeout=3.0,
-                public_url=openramp_cfg.public_url,
-            )
+            probe = build_openramp_client(db, settings, user.id, timeout=3.0)
             health = probe.health()
             openramp_ok = True
             adapters = health.get("adapters")
@@ -634,7 +637,7 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
         except OpenRampKitError as exc:
             openramp_error = str(exc)
     else:
-        openramp_error = "OpenRampKit aún no tiene conexión, app key y wallet de liquidación configuradas."
+        openramp_error = "Payment aún no tiene conexión, master key o clave de usuario configuradas."
 
     masked_key = "—"
     if openramp_cfg.api_key:
@@ -651,10 +654,14 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
             "openramp_error": openramp_error,
             "openramp_pairs": openramp_pairs,
             "masked_key": masked_key,
+            "openramp_key_error": key_error,
+            "openramp_key_rotated_at": openramp_cfg.key_rotated_at,
             "openramp_base_url": openramp_cfg.base_url,
             "openramp_public_url": openramp_cfg.public_url,
             "openramp_configured": openramp_cfg.configured,
+            "settlement_option": openramp_cfg.settlement_option,
             "settlement_network": openramp_cfg.settlement_network,
+            "settlement_asset": openramp_cfg.settlement_asset,
             "settlement_address": openramp_cfg.settlement_address,
             "settlement_valid": openramp_cfg.settlement_valid,
             "settlements": SETTLEMENTS,
@@ -672,54 +679,63 @@ async def settings_openramp(request: Request, db: Session = Depends(get_db)):
     form = await request.form()
     verify_csrf(request, form.get("csrf_token"))
     settings = get_settings(request)
-    current = get_openramp_config(db, settings, user.id)
 
-    base_url = str(form.get("openramp_base_url") or "").strip().rstrip("/")
-    public_url = str(form.get("openramp_public_url") or "").strip().rstrip("/")
-    api_key_input = str(form.get("openramp_api_key") or "").strip()
-    settlement_network = normalize_settlement_network(str(form.get("settlement_network") or ""))
+    settlement_option = normalize_settlement_option(str(form.get("settlement_option") or ""))
     settlement_address = str(form.get("settlement_address") or "").strip()
-
-    if not base_url.startswith(("http://", "https://")):
-        flash(request, "La URL interna de OpenRampKit no es válida.", "error")
+    info = SETTLEMENTS.get(settlement_option)
+    if not info:
+        flash(request, "Selecciona una moneda y red de liquidación válidas.", "error")
         return redirect("/admin/settings")
-    if not public_url:
-        public_url = base_url
-    if not public_url.startswith(("http://", "https://")):
-        flash(request, "La URL pública de OpenRampKit no es válida.", "error")
-        return redirect("/admin/settings")
-    if settings.is_production and not public_url.startswith("https://"):
-        flash(request, "La URL pública de OpenRampKit debe usar HTTPS en producción.", "error")
-        return redirect("/admin/settings")
-
-    api_key = api_key_input or current.api_key
-    if not api_key:
-        flash(request, "Falta la app key de OpenRampKit.", "error")
-        return redirect("/admin/settings")
-    if not settlement_network:
-        flash(request, "Selecciona la red de liquidación (BSC o Solana).", "error")
-        return redirect("/admin/settings")
-    if not settlement_address_valid(settlement_network, settlement_address):
+    if not settlement_address_valid(str(info["network"]), settlement_address):
         flash(request, "La dirección de liquidación no es válida para la red seleccionada.", "error")
         return redirect("/admin/settings")
 
-    set_user_setting(db, user.id, "openramp_base_url", base_url, actor=user.username)
     set_user_setting(
-        db, user.id, "openramp_public_url", public_url, actor=user.username
+        db, user.id, "openramp_settlement_option", settlement_option, actor=user.username
     )
-    if api_key_input:
-        set_user_setting(
-            db, user.id, "openramp_api_key", api_key, actor=user.username
-        )
     set_user_setting(
-        db, user.id, OPENRAMP_SETTLEMENT_NETWORK_KEY, settlement_network, actor=user.username
+        db, user.id, OPENRAMP_SETTLEMENT_NETWORK_KEY, str(info["network"]), actor=user.username
+    )
+    set_user_setting(
+        db, user.id, OPENRAMP_SETTLEMENT_ASSET_KEY, str(info["asset"]), actor=user.username
     )
     set_user_setting(
         db, user.id, OPENRAMP_SETTLEMENT_ADDRESS_KEY, settlement_address, actor=user.username
     )
+    try:
+        ensure_user_payment_key(db, settings, user.id, actor=user.username)
+    except OpenRampKitError as exc:
+        flash(request, f"Liquidación guardada, pero no se pudo preparar la clave de Payment: {exc}", "warning")
+        return redirect("/admin/settings")
 
     flash(request, "OpenRampKit configurado. La sección Nueva factura quedó habilitada.", "success")
     return redirect("/admin/settings")
+
+
+@router.post("/admin/settings/openramp/rotate-key")
+async def settings_rotate_openramp_key(request: Request, db: Session = Depends(get_db)):
+    require_admin(request)
+    user = get_current_user(request, db)
+    form = await request.form()
+    verify_csrf(request, form.get("csrf_token"))
+    settings = get_settings(request)
+    try:
+        new_key = rotate_user_payment_key(db, settings, user.id, actor=user.username)
+    except OpenRampKitError as exc:
+        flash(request, f"No se pudo rotar la clave de Payment: {exc}", "error")
+        return redirect("/admin/settings")
+    response = render(
+        request,
+        "key_rotated.html",
+        {
+            "new_key": new_key,
+            "settings": settings,
+            "current_user": user,
+        },
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @router.post("/admin/settings/reply-to")

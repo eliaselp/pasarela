@@ -25,65 +25,59 @@
 <div class="detail-grid">
   <div class="stack">
     <div class="card">
-      <div class="card-header"><h2>OpenRampKit</h2><span class="badge {{ 'success' if openramp_ok else ('warning' if openramp_configured else 'danger') }}">{{ 'Conectado' if openramp_ok else ('Configurado sin conexión' if openramp_configured else 'Sin configurar') }}</span></div>
+      <div class="card-header"><h2>OpenRampKit / Payment</h2><span class="badge {{ 'success' if openramp_ok else ('warning' if openramp_configured else 'danger') }}">{{ 'Conectado' if openramp_ok else ('Configurado sin conexión' if openramp_configured else 'Sin configurar') }}</span></div>
       <div class="card-body">
-        {% if openramp_ok %}
-          <p class="small muted">El servicio de pagos respondió correctamente. {{ openramp_pairs }} adaptador(es) de bridge activo(s).</p>
-        {% else %}
-          <div class="alert error">{{ openramp_error or 'No se pudo consultar OpenRampKit.' }}</div>
+        {% if openramp_key_error %}
+        <div class="alert error">No se pudo preparar la clave de Payment: {{ openramp_key_error }}</div>
         {% endif %}
+        {% if openramp_ok %}
+          <p class="small muted">Payment respondió correctamente. {{ openramp_pairs }} adaptador(es) de bridge activo(s).</p>
+        {% elif openramp_error %}
+          <div class="alert error">{{ openramp_error }}</div>
+        {% endif %}
+
+        <div class="alert {{ 'success' if openramp_key_rotated_at else 'warning' }}">
+          <strong>Clave de Payment de este usuario</strong><br>
+          <span class="mono">{{ masked_key }}</span>
+          {% if openramp_key_rotated_at %}<br><span class="small muted">Rotada: {{ openramp_key_rotated_at }}</span>{% else %}<br><span class="small muted">Aún no se ha emitido una clave propia.</span>{% endif %}
+        </div>
+        <form method="post" action="/admin/settings/openramp/rotate-key" class="mt-2" data-confirm="La clave anterior dejará de funcionar inmediatamente. ¿Rotar?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn" type="submit">Rotar clave de Payment</button>
+        </form>
+        <p class="small muted mt-1">Cada usuario de Billing tiene su propia app key y su propio tenant. Payment rechaza cualquier sesión de otro usuario. La clave se muestra una sola vez al rotarla.</p>
 
         <form method="post" action="/admin/settings/openramp" class="stack mt-2">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <div class="form-grid">
-            <div class="field">
-              <label for="openramp_base_url">URL interna de OpenRampKit</label>
-              <input class="input mono" id="openramp_base_url" name="openramp_base_url" value="{{ openramp_base_url }}" placeholder="http://caddy:8080">
-              <span class="hint">API interna usada por Billing dentro de Docker.</span>
-            </div>
-            <div class="field">
-              <label for="openramp_public_url">URL pública de checkout</label>
-              <input class="input mono" id="openramp_public_url" name="openramp_public_url" value="{{ openramp_public_url }}" placeholder="https://payment.example.com">
-              <span class="hint">La URL que verá el cliente al pagar.</span>
-            </div>
+          <div class="field">
+            <label for="settlement_option">Moneda y red de liquidación</label>
+            <select class="select" id="settlement_option" name="settlement_option" required>
+              <option value="">Selecciona una sola opción</option>
+              {% for key, info in settlements.items() %}
+              <option value="{{ key }}" {% if settlement_option == key %}selected{% endif %}>{{ info.label }}</option>
+              {% endfor %}
+            </select>
+            <span class="hint">Solo una moneda principal por usuario. El bridge entrega exactamente ese activo.</span>
           </div>
           <div class="field">
-            <label for="openramp_api_key">App key de OpenRampKit</label>
-            <input class="input" id="openramp_api_key" name="openramp_api_key" type="password" autocomplete="new-password" placeholder="Dejar vacío para conservar la actual">
-            <span class="hint">Actual: <span class="mono">{{ masked_key }}</span>. Es server-to-server; nunca se envía al navegador. Déjalo vacío para conservar la actual.</span>
-          </div>
-          <div class="form-grid">
-            <div class="field">
-              <label for="settlement_network">Red de liquidación</label>
-              <select class="select" id="settlement_network" name="settlement_network" required>
-                <option value="">Selecciona una red</option>
-                {% for key, info in settlements.items() %}
-                <option value="{{ key }}" {% if settlement_network == key %}selected{% endif %}>{{ info.label }}</option>
-                {% endfor %}
-              </select>
-              <span class="hint">Siempre USDT. El bridge entrega exactamente en esta red.</span>
-            </div>
-            <div class="field">
-              <label for="settlement_address">Wallet de liquidación (USDT)</label>
-              <input class="input mono" id="settlement_address" name="settlement_address" value="{{ settlement_address }}" placeholder="0x... o dirección Solana" autocomplete="off" required>
-              <span class="hint">Dirección propia donde recibes USDT. Verifícala dos veces; no hay custodia.</span>
-            </div>
+            <label for="settlement_address">Wallet de liquidación</label>
+            <input class="input mono" id="settlement_address" name="settlement_address" value="{{ settlement_address }}" placeholder="0x... o dirección Solana" autocomplete="off" required>
+            <span class="hint">Dirección propia donde recibes el activo elegido. Verifícala dos veces; no hay custodia.</span>
           </div>
           <div class="btn-row">
-            <button class="btn btn-primary" type="submit">Guardar OpenRampKit</button>
+            <button class="btn btn-primary" type="submit">Guardar liquidación</button>
           </div>
         </form>
 
         <dl class="kv mt-2">
           <dt>API interna</dt><dd class="mono">{{ openramp_base_url }}</dd>
           <dt>URL pública de checkout</dt><dd class="mono">{{ openramp_public_url }}</dd>
-          <dt>App key</dt><dd class="mono">{{ masked_key }}</dd>
           <dt>Webhook</dt><dd class="mono">{{ webhook_url }}</dd>
           <dt>Firma requerida</dt><dd>{{ 'Sí (Standard Webhooks)' if settings.openramp_webhook_require_signature else 'No' }}</dd>
-          <dt>Liquidación</dt><dd>{{ settlements[settlement_network].short if settlement_network in settlements else 'Sin configurar' }}</dd>
+          <dt>Liquidación</dt><dd>{{ settlements[settlement_option].short if settlement_option in settlements else 'Sin configurar' }}</dd>
           <dt>Wallet</dt><dd class="mono">{{ settlement_address or 'Sin configurar' }}</dd>
         </dl>
-        <p class="small muted mt-2 mb-0">El webhook usa firma Standard Webhooks (HMAC-SHA256). No se acepta ningún pago sin firma válida. OpenRampKit no cobra comisión de plataforma; Relay cobra su fee de bridge y la red su gas, visibles en la cotización.</p>
+        <p class="small muted mt-2 mb-0">El webhook usa firma Standard Webhooks (HMAC-SHA256). OpenRampKit no cobra comisión de plataforma; Relay cobra su fee de bridge y la red su gas, visibles en la cotización.</p>
       </div>
     </div>
 
@@ -241,11 +235,11 @@
       <ul class="check-list">
         <li><span class="{{ 'ok' if openramp_ok else 'warn' }}">{{ '✓' if openramp_ok else '1' }}</span><span>OpenRampKit instalado y accesible por HTTPS.</span></li>
         <li><span class="{{ 'ok' if openramp_configured else 'warn' }}">{{ '✓' if openramp_configured else '2' }}</span><span>App key del servicio configurada.</span></li>
-        <li><span class="{{ 'ok' if settlement_valid else 'warn' }}">{{ '✓' if settlement_valid else '3' }}</span><span>Red y wallet de liquidación USDT configuradas.</span></li>
+        <li><span class="{{ 'ok' if settlement_valid else 'warn' }}">{{ '✓' if settlement_valid else '3' }}</span><span>Red, moneda y wallet de liquidación configuradas.</span></li>
         <li><span class="{{ 'ok' if settings.openramp_webhook_secret else 'warn' }}">{{ '✓' if settings.openramp_webhook_secret else '4' }}</span><span>Secreto de webhook configurado en el servidor.</span></li>
         <li><span class="warn">5</span><span>Bridge Relay/LI.FI con API key o límite suficiente.</span></li>
         <li><span class="warn">6</span><span>Webhook apuntando a Billing y firma verificada.</span></li>
-        <li><span class="warn">7</span><span>Cotización real de USDT en la red elegida.</span></li>
+        <li><span class="warn">7</span><span>Cotización real del activo en la red elegida.</span></li>
         <li><span class="warn">8</span><span>Pago de prueba on-chain de USD 1 verificado de punta a punta.</span></li>
       </ul>
     </div>

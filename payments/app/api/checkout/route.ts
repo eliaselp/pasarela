@@ -1,37 +1,26 @@
-import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { getOpenRamp, publicOrigin } from '@/lib/openramp'
+import { tenantForApiKey } from '@/lib/tenant'
 import {
+  isSettlementAsset,
   isSettlementNetwork,
   isValidSettlementAddress,
-  SETTLEMENTS,
-  type SettlementNetwork,
+  settlementFor,
 } from '@/lib/settlement'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 type CheckoutBody = {
+  tenantId?: unknown
   invoiceId?: unknown
   amount?: unknown
   email?: unknown
   settlementNetwork?: unknown
+  settlementAsset?: unknown
   settlementAddress?: unknown
   ttlMinutes?: unknown
   metadata?: unknown
-}
-
-function safeEqual(a: string, b: string): boolean {
-  const left = Buffer.from(a)
-  const right = Buffer.from(b)
-  return left.length === right.length && timingSafeEqual(left, right)
-}
-
-function appKeyOk(request: Request): boolean {
-  const expected = process.env.OPENRAMP_APP_KEY || ''
-  if (!expected) return false
-  const provided = request.headers.get('x-app-key') || ''
-  return safeEqual(provided, expected)
 }
 
 function cleanMetadata(value: unknown, invoiceId: string): Record<string, string> {
@@ -48,7 +37,8 @@ function cleanMetadata(value: unknown, invoiceId: string): Record<string, string
 }
 
 export async function POST(request: Request) {
-  if (!appKeyOk(request)) {
+  const tenantId = await tenantForApiKey(request.headers.get('x-app-key') || '')
+  if (!tenantId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -59,6 +49,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
+  const requestedTenant = typeof body.tenantId === 'string' ? body.tenantId.trim() : ''
+  if (!requestedTenant || requestedTenant !== tenantId) {
+    return NextResponse.json({ error: 'Tenant mismatch' }, { status: 403 })
+  }
   const invoiceId = typeof body.invoiceId === 'string' ? body.invoiceId.trim() : ''
   if (!invoiceId || invoiceId.length > 120) {
     return NextResponse.json({ error: 'invoiceId is required' }, { status: 400 })
@@ -72,14 +66,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'amount is too large' }, { status: 400 })
   }
 
-  if (!isSettlementNetwork(body.settlementNetwork)) {
-    return NextResponse.json({ error: 'settlementNetwork must be bsc or solana' }, { status: 400 })
+  if (!isSettlementNetwork(body.settlementNetwork) || !isSettlementAsset(body.settlementAsset)) {
+    return NextResponse.json({ error: 'settlementNetwork and settlementAsset are invalid' }, { status: 400 })
   }
-  const network: SettlementNetwork = body.settlementNetwork
-  const settlement = SETTLEMENTS[network]
+  const settlement = settlementFor(body.settlementNetwork, body.settlementAsset)
+  if (!settlement) {
+    return NextResponse.json({ error: 'Unsupported settlement pair' }, { status: 400 })
+  }
   const settlementAddress =
     typeof body.settlementAddress === 'string' ? body.settlementAddress.trim() : ''
-  if (!isValidSettlementAddress(network, settlementAddress)) {
+  if (!isValidSettlementAddress(settlement.network, settlementAddress)) {
     return NextResponse.json(
       { error: `settlementAddress is not a valid ${settlement.short} address` },
       { status: 400 },
@@ -93,10 +89,11 @@ export async function POST(request: Request) {
 
   const email = typeof body.email === 'string' ? body.email.trim().slice(0, 254) : undefined
   const metadata = cleanMetadata(body.metadata, invoiceId)
+  metadata.billingUserId = tenantId
 
   try {
     const session = await getOpenRamp().sessions.create({
-      userId: `billing:${invoiceId}`.slice(0, 256),
+      userId: `billing:${tenantId}`.slice(0, 256),
       country: process.env.OPENRAMP_COUNTRY || 'US',
       locale: 'es',
       ...(email ? { email } : {}),
@@ -118,13 +115,15 @@ export async function POST(request: Request) {
     checkout.searchParams.set('c', session.clientSecret)
     checkout.searchParams.set('amount', amount)
     checkout.searchParams.set('invoice', invoiceId)
-    checkout.searchParams.set('network', network)
+    checkout.searchParams.set('network', settlement.network)
+    checkout.searchParams.set('asset', settlement.asset)
 
     return NextResponse.json({
       sessionId: session.id,
       checkoutUrl: checkout.toString(),
       amount,
-      network,
+      network: settlement.network,
+      asset: settlement.asset,
       currency: settlement.symbol,
       expiresAt: session.expiresAt,
     })

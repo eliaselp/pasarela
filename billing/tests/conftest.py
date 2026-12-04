@@ -45,6 +45,7 @@ def settings(tmp_path: Path) -> Settings:
         openramp_webhook_require_signature=True,
         openramp_timeout_seconds=5,
         openramp_settlement_network="bsc",
+        openramp_settlement_asset="USDT",
         openramp_settlement_address="0x000000000000000000000000000000000000dEaD",
         smtp_host="",
         billing_api_key="test-api-key",

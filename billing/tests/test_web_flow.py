@@ -284,18 +284,16 @@ def test_openramp_must_be_configured_before_new_invoice(app, client):
     assert blocked.headers["location"] == "/admin/settings"
 
     page = client.get("/admin/settings")
-    assert 'name="openramp_base_url"' in page.text
-    assert 'name="openramp_api_key"' in page.text
+    assert 'name="settlement_option"' in page.text
+    assert 'name="settlement_address"' in page.text
+    assert 'Rotar clave de Payment' in page.text
     match = re.search(r'name="csrf_token" value="([^"]+)"', page.text)
     assert match
     response = client.post(
         "/admin/settings/openramp",
         data={
             "csrf_token": match.group(1),
-            "openramp_base_url": "http://caddy:8080",
-            "openramp_public_url": "https://openramp.test",
-            "openramp_api_key": "db-openramp-key",
-            "settlement_network": "bsc",
+            "settlement_option": "bsc:USDT",
             "settlement_address": "0x000000000000000000000000000000000000dEaD",
         },
         follow_redirects=False,
@@ -304,9 +302,10 @@ def test_openramp_must_be_configured_before_new_invoice(app, client):
 
     with app.state.db.session() as db:
         cfg = get_openramp_config(db, app.state.settings, default_user_id(db))
-        assert cfg.base_url == "http://caddy:8080"
-        assert cfg.public_url == "https://openramp.test"
-        assert cfg.api_key == "db-openramp-key"
+        assert cfg.base_url == "https://openramp.test"
+        assert cfg.public_url == "https://payment.test"
+        assert cfg.api_key.startswith("ork_local_")
+        assert cfg.settlement_option == "bsc:USDT"
 
     enabled = client.get("/admin/invoices/new")
     assert enabled.status_code == 200

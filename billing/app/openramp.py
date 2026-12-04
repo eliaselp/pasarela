@@ -96,7 +96,10 @@ class OpenRampKitClient:
         timeout: float = 20.0,
         transport: httpx.BaseTransport | None = None,
         public_url: str | None = None,
+        tenant_id: str = "",
+        master_key: str = "",
         settlement_network: str = "",
+        settlement_asset: str = "",
         settlement_address: str = "",
     ) -> None:
         self.base_url = base_url.rstrip("/")
@@ -104,7 +107,10 @@ class OpenRampKitClient:
         self.api_key = api_key
         self.timeout = timeout
         self._transport = transport
+        self.tenant_id = tenant_id.strip()
+        self.master_key = master_key
         self.settlement_network = settlement_network.strip().lower()
+        self.settlement_asset = settlement_asset.strip().upper()
         self.settlement_address = settlement_address.strip()
 
     def _client(self) -> httpx.Client:
@@ -133,14 +139,18 @@ class OpenRampKitClient:
     ) -> PaymentLink:
         if amount_cents <= 0:
             raise OpenRampKitError("El monto debe ser mayor que cero")
-        if not self.settlement_network or not self.settlement_address:
-            raise OpenRampKitError("La red y la wallet de liquidación no están configuradas.")
+        if not self.tenant_id:
+            raise OpenRampKitError("La clave de Payment no tiene un tenant asignado.")
+        if not self.settlement_network or not self.settlement_asset or not self.settlement_address:
+            raise OpenRampKitError("La red, el activo y la wallet de liquidación no están configurados.")
 
         payload: dict[str, Any] = {
+            "tenantId": self.tenant_id,
             "invoiceId": invoice_id,
             "amount": cents_to_usd(amount_cents),
             "email": customer_email,
             "settlementNetwork": self.settlement_network,
+            "settlementAsset": self.settlement_asset,
             "settlementAddress": self.settlement_address,
             "metadata": {"customerId": customer_id},
         }
@@ -148,7 +158,7 @@ class OpenRampKitClient:
             payload["ttlMinutes"] = ttl_minutes
         # Billing factura en USD. El servicio `payments` fija el destino en USDT
         # (BSC o Solana) y restringe los métodos a wallet/bridge.
-        if currency and currency.upper() not in {"USD", "USDT"}:
+        if currency and currency.upper() not in {"USD", "USDT", "USDC"}:
             payload["currency"] = currency.upper()
         if network:
             payload["network"] = network
@@ -179,6 +189,58 @@ class OpenRampKitClient:
             ) from exc
 
         return PaymentLink(reference_id=reference_id, checkout_url=checkout_url, raw=data)
+
+    def _admin_client(self) -> httpx.Client:
+        return httpx.Client(
+            base_url=self.base_url,
+            timeout=self.timeout,
+            headers={
+                "Authorization": f"Bearer {self.master_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            transport=self._transport,
+        )
+
+    def rotate_tenant_key(self) -> tuple[str, str]:
+        if not self.master_key or not self.tenant_id:
+            raise OpenRampKitError("Falta la master key o el tenant de Payment.")
+        with self._admin_client() as client:
+            try:
+                response = client.post("/api/admin/tenants", json={"tenantId": self.tenant_id})
+            except httpx.HTTPError as exc:
+                raise OpenRampKitError(f"No se pudo conectar con Payment: {exc}") from exc
+        if response.status_code not in (200, 201):
+            raise OpenRampKitError(
+                f"Payment respondió {response.status_code} al rotar la clave",
+                status_code=response.status_code,
+                detail=response.text[:500],
+            )
+        try:
+            data = response.json()
+            return str(data["apiKey"]), str(data["rotatedAt"])
+        except (KeyError, ValueError, TypeError) as exc:
+            raise OpenRampKitError("Respuesta inesperada de Payment al rotar la clave") from exc
+
+    def tenant_key_valid(self, api_key: str) -> bool:
+        if not self.master_key or not self.tenant_id or not api_key:
+            return False
+        with self._admin_client() as client:
+            try:
+                response = client.post(
+                    "/api/admin/tenants/verify",
+                    json={"tenantId": self.tenant_id, "apiKey": api_key},
+                )
+            except httpx.HTTPError as exc:
+                raise OpenRampKitError(f"No se pudo conectar con Payment: {exc}") from exc
+        if response.status_code == 404:
+            return False
+        if response.status_code != 200:
+            raise OpenRampKitError(
+                f"Payment respondió {response.status_code} al verificar la clave",
+                status_code=response.status_code,
+            )
+        return bool(response.json().get("valid"))
 
     def get_payment(self, reference_id: str) -> PaymentStatus:
         with self._client() as client:

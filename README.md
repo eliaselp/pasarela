@@ -6,7 +6,7 @@ Pasarela es una pila de facturación y cobro **on-chain** que combina:
 - **Payments** (Next.js + OpenRampKit): checkout con wallet EVM o Solana y bridge a **USDT**.
 - **OpenRampKit** (MIT, vendorizado): planner y adaptador Relay para mover cualquier cripto desde la wallet del pagador.
 
-> **Alcance actual:** solo *bridge* desde wallet. No hay onramp, tarjeta, banco ni efectivo. La liquidación se configura en **USDT en BNB Smart Chain (BEP-20)** o **USDT en Solana (SPL)**.
+> **Alcance actual:** solo *bridge* desde wallet. No hay onramp, tarjeta, banco ni efectivo. La liquidación se configura en **USDT o USDC**, en **BNB Smart Chain (BEP-20)** o **Solana (SPL)**, y solo una pareja moneda/red por usuario.
 
 ## Cómo funciona
 
@@ -39,6 +39,8 @@ Cliente                         Billing (FastAPI)                 Payments (Next
 6. El cliente firma. Relay hace el swap/bridge y entrega **USDT exacto** en la dirección configurada.
 7. Payments envía `session.succeeded` firmado a Billing. Billing acredita la factura una sola vez.
 
+Cada usuario de Billing tiene su propia app key `ork_...` y su propio tenant. Payment rechaza que una clave opere sobre sesiones de otro usuario. La clave se rota desde **Configuración → OpenRampKit → Rotar clave de Payment**; la anterior se revoca al instante.
+
 ## Por qué este diseño
 
 - **Sin custodia:** las claves de wallet y proveedores no pasan por Billing. El navegador solo recibe el secreto de una sesión.
@@ -67,10 +69,10 @@ Cliente                         Billing (FastAPI)                 Payments (Next
 
 En Billing → **Configuración → OpenRampKit**:
 
-- **Red de liquidación:** `USDT · BNB Smart Chain (BEP-20)` o `USDT · Solana (SPL)`.
+- **Moneda y red de liquidación:** una sola opción: `USDT/USDC · BNB Smart Chain` o `USDT/USDC · Solana`.
 - **Wallet de liquidación:** dirección propia donde quieres recibir USDT.
 
-La dirección se valida contra la red. No se generan wallets ni se guardan claves privadas. El checkout usa esa dirección como destino de OpenRampKit.
+La dirección se valida contra la red y el activo. No se generan wallets ni se guardan claves privadas. El checkout usa esa dirección como destino de OpenRampKit.
 
 ## Puesta en marcha (desarrollo)
 
@@ -112,8 +114,9 @@ docker build -f payments/Dockerfile -t pasarela-payments .
 | Variable | Uso |
 |---|---|
 | `OPENRAMP_SECRET` | Firma sesiones/start URLs. 32+ caracteres. |
-| `OPENRAMP_APP_KEY` | Billing → Payments. Solo server-to-server. |
-| `OPENRAMP_API_KEY` | Igual valor que `OPENRAMP_APP_KEY`, leído por Billing. |
+| `OPENRAMP_APP_KEY` | Legacy global; ya no se usa para sesiones de usuario. |
+| `OPENRAMP_MASTER_KEY` | Billing → Payments para crear/rotar la app key de cada tenant. 32+ caracteres. |
+| `OPENRAMP_API_KEY` | Legacy; se rota por usuario desde Billing. |
 | `OPENRAMP_WEBHOOK_SECRET` | Firma Standard Webhooks Payments → Billing. `whsec_...` |
 | `REDIS_PASSWORD` | Redis de sesiones de OpenRampKit. |
 | `CRON_SECRET` | Sweeper → `/api/cron`. |
@@ -126,6 +129,10 @@ Genera valores con:
 openssl rand -hex 32
 openssl rand -base64 32
 ```
+
+## Documentación de la API
+
+La API JSON de Billing está documentada en [`docs/BILLING-API.md`](docs/BILLING-API.md). Incluye autenticación por usuario, endpoints, errores, idempotencia y aislamiento.
 
 ## Seguridad
 

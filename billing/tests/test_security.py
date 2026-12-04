@@ -105,6 +105,7 @@ def test_production_safety_requires_hash_and_signature(settings):
         "openramp_base_url": "http://caddy:8080",
         "openramp_public_url": "https://pay.example.com",
         "openramp_api_key": "key",
+        "openramp_master_key": "m" * 64,
         "openramp_webhook_secret": "whsec_" + base64.b64encode(b"pasarela-test-only-secret").decode(),
         "openramp_webhook_require_signature": True,
         "debug": False,

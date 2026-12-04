@@ -238,3 +238,33 @@ def test_password_and_secret_hashes_are_not_shared(app, client):
         assert admin.api_key_hash != tenant.api_key_hash
         assert tenant.api_key_hash == hashlib.sha256(b"tenant-secret-api-key").hexdigest()
         assert tenant.api_key_hash != hashlib.sha256(b"test-api-key").hexdigest()
+
+
+def test_payment_keys_are_per_user_and_rotate(app):
+    from app.app_settings import ensure_user_payment_key, get_openramp_config, rotate_user_payment_key
+
+    tenant_a, _ = create_tenant(
+        app,
+        username="tenant-key-a",
+        email="tenant-key-a@example.com",
+        api_key="tenant-key-a-api",
+        openramp_api_key="",
+    )
+    tenant_b, _ = create_tenant(
+        app,
+        username="tenant-key-b",
+        email="tenant-key-b@example.com",
+        api_key="tenant-key-b-api",
+        openramp_api_key="",
+    )
+    with app.state.db.session() as db:
+        key_a = ensure_user_payment_key(db, app.state.settings, tenant_a)
+        key_b = ensure_user_payment_key(db, app.state.settings, tenant_b)
+        assert key_a.startswith("ork_local_")
+        assert key_b.startswith("ork_local_")
+        assert key_a != key_b
+
+        rotated = rotate_user_payment_key(db, app.state.settings, tenant_a)
+        assert rotated != key_a
+        assert get_openramp_config(db, app.state.settings, tenant_a).api_key == rotated
+        assert get_openramp_config(db, app.state.settings, tenant_b).api_key == key_b

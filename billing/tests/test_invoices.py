@@ -76,7 +76,9 @@ def test_openramp_create_payment_payload(app):
             assert body["email"] == "acme@example.com"
             assert body["amount"] == "123.45"
             assert body["invoiceId"] == invoice.number
+            assert body["tenantId"] == str(invoice.user_id)
             assert body["settlementNetwork"] == "bsc"
+            assert body["settlementAsset"] == "USDT"
             assert body["settlementAddress"] == "0x000000000000000000000000000000000000dEaD"
             assert attempt.reference_id == "ref-123"
             assert attempt.url.startswith("https://payment.test/checkout")

@@ -59,12 +59,12 @@ class Settings(BaseSettings):
     company_phone: str = ""
     company_website: str = ""
     invoice_footer_note: str = (
-        "Pago on-chain en criptomonedas. La liquidación se recibe en USDT en "
+        "Pago on-chain en criptomonedas. La liquidación se recibe en USDT o USDC en "
         "BSC o Solana, según la configuración de la cuenta. Los pagos on-chain son finales."
     )
     payment_methods_note: str = (
         "Paga con cualquier cripto desde tu wallet. OpenRampKit calcula la ruta "
-        "de bridge y liquida en USDT en BSC o Solana. Sin comisión de plataforma; "
+        "de bridge y liquida en USDT o USDC en BSC o Solana. Sin comisión de plataforma; "
         "las comisiones de red y del bridge se muestran en la cotización."
     )
 
@@ -73,12 +73,14 @@ class Settings(BaseSettings):
     # URL pública del checkout. Se usa en los links que recibe el cliente.
     openramp_public_url: str = "https://payment.accesscontrol.ink"
     openramp_api_key: str = ""
+    openramp_master_key: str = ""
     openramp_webhook_secret: str = ""
     openramp_webhook_require_signature: bool = True
     openramp_timeout_seconds: float = 20.0
     openramp_max_webhook_bytes: int = 1_048_576
     # Valores iniciales; cada usuario puede fijar su red/wallet en Configuración.
     openramp_settlement_network: str = ""
+    openramp_settlement_asset: str = ""
     openramp_settlement_address: str = ""
 
     # --- Correo ---------------------------------------------------------
@@ -99,7 +101,7 @@ class Settings(BaseSettings):
     # --- API interna ----------------------------------------------------
     billing_api_key: str = ""
 
-    @field_validator("base_url", "openramp_base_url", "openramp_public_url", "openramp_settlement_network", "openramp_settlement_address", mode="after")
+    @field_validator("base_url", "openramp_base_url", "openramp_public_url", "openramp_settlement_network", "openramp_settlement_asset", "openramp_settlement_address", mode="after")
     @classmethod
     def _strip_trailing_slash(cls, value: str) -> str:
         return value.rstrip("/")
@@ -180,6 +182,8 @@ class Settings(BaseSettings):
                 warnings.append("La URL pública de OpenRampKit debe usar HTTPS en producción.")
             if not self.openramp_webhook_secret or len(self.openramp_webhook_secret) < 16:
                 warnings.append("OPENRAMP_WEBHOOK_SECRET no está configurado (mínimo 16 caracteres).")
+            if not self.openramp_master_key or len(self.openramp_master_key) < 32:
+                warnings.append("OPENRAMP_MASTER_KEY no está configurado (mínimo 32 caracteres).")
         if not self.smtp_configured:
             warnings.append("SMTP no configurado: el envío de correo está deshabilitado.")
         if not self.billing_api_key:
@@ -211,6 +215,8 @@ class Settings(BaseSettings):
             raise RuntimeError("OPENRAMP_PUBLIC_URL debe ser HTTPS en producción.")
         if not self.openramp_webhook_secret or len(self.openramp_webhook_secret) < 16:
             raise RuntimeError("OPENRAMP_WEBHOOK_SECRET debe tener al menos 16 caracteres en producción.")
+        if not self.openramp_master_key or len(self.openramp_master_key) < 32:
+            raise RuntimeError("OPENRAMP_MASTER_KEY debe tener al menos 32 caracteres en producción.")
 
 
 @lru_cache(maxsize=1)

@@ -183,7 +183,7 @@ def build_invoice_pdf(invoice: Invoice, settings: Settings) -> bytes:
 
     meta_block = [
         Paragraph("DETALLE DE PAGO", styles["Label"]),
-        Paragraph("USDT · BSC o Solana", styles["Body"]),
+        Paragraph("USDT o USDC · BSC o Solana", styles["Body"]),
         Paragraph("Los pagos on-chain son finales.", styles["Small"]),
         Paragraph(f"Ref. OpenRampKit: {escape(invoice.payment_reference_id or '—')}", styles["Small"]),
     ]
@@ -266,8 +266,7 @@ def build_invoice_pdf(invoice: Invoice, settings: Settings) -> bytes:
         Paragraph("<b>Pagar esta factura</b>", styles["Body"]),
         Paragraph(
             "Abre el link o escanea el QR. Puedes pagar con cualquier cripto desde tu wallet. "
-            "Bitcoin, USDT (Tron), Solana, BNB Chain o tarjeta, según las "
-            "OpenRampKit calcula el bridge y la liquidación se recibe en USDT en BSC o Solana.",
+            "OpenRampKit calcula el bridge y la liquidación se recibe en USDT o USDC en BSC o Solana.",
             styles["Small"],
         ),
         Spacer(1, 2 * mm),

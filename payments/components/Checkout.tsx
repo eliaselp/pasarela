@@ -9,7 +9,7 @@ import { wagmiWallet } from '@openrampkit/wagmi'
 import { useSearchParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { useAccount } from 'wagmi'
-import { SETTLEMENTS, isSettlementNetwork } from '@/lib/settlement'
+import { SETTLEMENTS, settlementFor } from '@/lib/settlement'
 import { wagmiConfig } from '@/lib/wagmi'
 
 export function Checkout() {
@@ -18,7 +18,8 @@ export function Checkout() {
   const amount = params.get('amount') || ''
   const invoice = params.get('invoice') || ''
   const networkParam = params.get('network')
-  const settlement = isSettlementNetwork(networkParam) ? SETTLEMENTS[networkParam] : SETTLEMENTS.bsc
+  const assetParam = params.get('asset')
+  const settlement = settlementFor(networkParam, assetParam) ?? SETTLEMENTS['bsc:USDT']
   const { isConnected } = useAccount()
 
   const sol = useMemo(() => solanaWallet(), [])
