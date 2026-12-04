@@ -45,6 +45,7 @@ Cada usuario de Billing tiene su propia app key `ork_...` y su propio tenant. Pa
 
 - **Sin custodia:** las claves de wallet y proveedores no pasan por Billing. El navegador solo recibe el secreto de una sesión.
 - **Liquidación exacta:** se cotiza por `amountSide: 'destination'`; el importe de la factura es lo que debe llegar, no lo que se envía.
+- **Importe fijado:** Payments guarda el importe de la factura en la sesión y la ruta de cotización rechaza cualquier otro importe o `amountSide`. Editar el `amount` del link no permite pagar menos.
 - **Sin comisión de plataforma:** OpenRampKit no añade fee. Relay cobra su fee de bridge y la red cobra gas; ambos aparecen en la cotización.
 - **Solo on-chain:** no se usan proveedores fiat/onramp. Todo el flujo es wallet → bridge → USDT/USDC.
 - **Cobertura amplia de origen:** el checkout ofrece el token nativo y USDC de cada red soportada, más todos los tokens verificados que Relay devuelve para las 10 redes EVM y Solana (hasta ~50 por red) en **“¿No ves tu token? Paga con otro”**. La lista se pide al servidor y se cachea; no se consultan saldos de todos los tokens.
