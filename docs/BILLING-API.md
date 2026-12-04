@@ -15,7 +15,7 @@ de Payment quedan aislados por usuario.
 Envía la API key del usuario en la cabecera:
 
 ```http
-X-API-Key: blg_...
+X-API-Key: <api-key>
 ```
 
 La clave se genera/rota desde **Billing → Usuarios** (superadministrador) o al
@@ -56,7 +56,7 @@ No requiere autenticación. Respuesta:
 ```http
 POST /invoices
 Content-Type: application/json
-X-API-Key: blg_...
+X-API-Key: <api-key>
 ```
 
 ```json
@@ -130,7 +130,7 @@ secreto de pago: no lo publiques en logs ni en analítica.
 
 ```http
 GET /invoices/{number}
-X-API-Key: blg_...
+X-API-Key: <api-key>
 ```
 
 Devuelve el mismo objeto que la creación. Úsalo para polling de estado o para
@@ -140,7 +140,7 @@ reconciliación.
 
 ```http
 POST /invoices/{number}/link?force_new=true
-X-API-Key: blg_...
+X-API-Key: <api-key>
 ```
 
 Genera una sesión nueva de Payment y devuelve:
@@ -160,7 +160,7 @@ Genera una sesión nueva de Payment y devuelve:
 
 ```http
 POST /invoices/{number}/refresh
-X-API-Key: blg_...
+X-API-Key: <api-key>
 ```
 
 Consulta el estado actual en Payment y actualiza la factura. Devuelve la factura
@@ -170,7 +170,7 @@ actualizada. Si Payment no responde, `502`.
 
 ```http
 GET /invoices/{number}/pdf
-X-API-Key: blg_...
+X-API-Key: <api-key>
 ```
 
 Devuelve `application/pdf` con `Content-Disposition: attachment`.

@@ -42,8 +42,9 @@ curl -fsS https://billing.<dominio>/healthz
 
 1. Entra a `https://billing.<dominio>` (solo desde una IP permitida).
 2. Ve a **Configuración → OpenRampKit**.
-3. Elige **USDT · BSC** o **USDT · Solana**.
-4. Pega tu wallet de USDT y guarda.
+3. Elige una sola pareja: **USDT/USDC · BSC** o **USDT/USDC · Solana**.
+4. Pega tu wallet de ese activo/red y guarda.
+5. En la misma tarjeta, revisa la **clave de Payment** del usuario y usa **Rotar clave** si necesitas cambiarla.
 5. Crea una factura de prueba y abre el enlace público.
 6. Comprueba que la cotización aparece y que el destino es tu wallet.
 
