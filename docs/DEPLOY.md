@@ -74,8 +74,8 @@ docker compose up -d
 
 | Síntoma | Revisa |
 |---|---|
-| Checkout sin métodos | `RELAY_ENABLED`, `RELAY_API_KEY`, red/dirección de liquidación. |
+| Checkout sin métodos | `LIFI_ENABLED=true`, `RELAY_DIRECT_ONLY=true`, red/dirección de liquidación. |
 | 401 en webhook | `OPENRAMP_WEBHOOK_SECRET` igual en ambos servicios; cabeceras Standard Webhooks. |
 | 403 en panel | IP fuera de la allowlist de Caddy/Cloudflare. |
 | Pagos no avanzan | `sweeper` activo y `CRON_SECRET` correcto. |
-| No hay quotes | Relay keyless rechazó; configura `RELAY_API_KEY` o activa LI.FI como fallback. |
+| No hay quotes | LI.FI público limita a 75 quotes/2h por IP; configura `LIFI_API_KEY`. Revisa `LIFI_ALLOW_BRIDGES` y `LIFI_DENY_BRIDGES`. |
