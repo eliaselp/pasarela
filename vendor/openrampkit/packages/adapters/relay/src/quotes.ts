@@ -67,19 +67,24 @@ export function quotes(rt: RelayRuntime, deposits: Pick<DepositAddresses, 'depos
     const dest = destAsset(ctx, input.leg.to.asset.kind === 'crypto' ? input.leg.to.asset : undefined)
     const recipient = recipientOf(ctx, input.deliverTo)
     const user = quoteUser(origin.chain, input.source?.address)
+    const direct = sameAsset(origin.chain, origin.token, dest.chain, dest.token)
+    // Direct-only mode must not touch the Relay API, not even to resolve decimals of an unknown token.
+    if (rt.opts.directOnly && !direct) {
+      throw new OpenRampException(openRampError('NO_QUOTES', { message: 'Relay is configured for direct transfers only.' }), 422)
+    }
     const inDec = await decimalsOf(ctx, { ...origin, ...(input.amountIn?.asset.kind === 'crypto' && input.amountIn.asset.decimals !== undefined ? { decimals: input.amountIn.asset.decimals } : {}) })
     const originMeta = withMeta(origin, inDec)
     const legEta = legs[0]!.eta
 
     const settling = settlementOf(ctx, input.deliverTo)
-    if (settling && !sameAsset(origin.chain, origin.token, dest.chain, dest.token)) {
+    if (settling && !direct) {
       throw new OpenRampException(
         openRampError('BAD_REQUEST', { message: `This payment settles on ${chainName(dest.chain)}. Pay with ${dest.symbol ?? 'the destination token'} on ${chainName(dest.chain)}.`, recovery: 'choose_other' }),
       )
     }
 
     // Same chain and token: a plain transfer (or a settlement contract call), no Relay.
-    if (sameAsset(origin.chain, origin.token, dest.chain, dest.token)) {
+    if (direct) {
       const amount = input.amountIn?.value ?? input.amountOut?.value ?? '0'
       return {
         adapterId: 'relay',
@@ -95,9 +100,6 @@ export function quotes(rt: RelayRuntime, deposits: Pick<DepositAddresses, 'depos
       }
     }
 
-    if (rt.opts.directOnly) {
-      throw new OpenRampException(openRampError('NO_QUOTES', { message: 'Relay is configured for direct transfers only.' }), 422)
-    }
     const outDec = await decimalsOf(ctx, dest)
     const exactOut = !input.amountIn && !!input.amountOut
     const body = {
