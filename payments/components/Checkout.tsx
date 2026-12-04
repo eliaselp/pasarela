@@ -62,7 +62,7 @@ export function Checkout() {
   return (
     <main className="page">
       <header className="top">
-        <div className="brand">Pasarela <span>·</span> payment<small>Bridge on-chain · liquidación USDT</small></div>
+        <div className="brand">Pasarela <span>·</span> payment<small>Bridge on-chain · liquidación {settlement.symbol}</small></div>
         <div className="row">
           {solAddress ? (
             <span className="pill">Solana: {solAddress.slice(0, 4)}…{solAddress.slice(-4)}</span>
@@ -84,7 +84,7 @@ export function Checkout() {
               Elige la cripto con la que quieres pagar. OpenRampKit cotiza la ruta de bridge y liquida
               exactamente en <strong>{settlement.short}</strong> en tu wallet de liquidación.
             </p>
-            <div className="amount">{amount} <span>USDT</span></div>
+            <div className="amount">{amount} <span>{settlement.symbol}</span></div>
             <div className="row">
               <span className="pill">Red destino: {settlement.label}</span>
               <span className="pill">Sin comisión de plataforma</span>
@@ -130,7 +130,7 @@ export function Checkout() {
                 <OpenRampEmbedded
                   clientSecret={credential}
                   flow={{ amount, amountSide: 'destination' }}
-                  messages={{ amountLabel: 'USDT a recibir' }}
+                  messages={{ amountLabel: `${settlement.symbol} a recibir` }}
                   onComplete={() => setCompleted(true)}
                 />
               </OpenRampProvider>

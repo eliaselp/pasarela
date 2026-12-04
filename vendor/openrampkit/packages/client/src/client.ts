@@ -114,9 +114,12 @@ export function createOpenRampClient(opts: ClientOptions) {
      */
     depositAddress: (secret: string, body: { chain: string; token: string } | { currency: string }) =>
       call<DepositAddressView>(secret, 'POST', `/sessions/${sessionId(secret)}/deposit-address`, body, idemKey()),
-    /** Deposit: chains and tokens for the source picker of a method (`transfer`, `exchange_transfer` or `wallet`) */
-    sources: (secret: string, method: string) =>
-      call<{ chains: SourceChain[] }>(secret, 'GET', `/sessions/${sessionId(secret)}/sources?method=${encodeURIComponent(method)}`),
+    /** Deposit: chains and tokens for the source picker of a method (`transfer`, `exchange_transfer` or `wallet`). `chains` narrows the list to what the connected wallet can sign. */
+    sources: (secret: string, method: string, chains?: string[]) => {
+      const query = new URLSearchParams({ method })
+      if (chains?.length) query.set('chains', chains.join(','))
+      return call<{ chains: SourceChain[] }>(secret, 'GET', `/sessions/${sessionId(secret)}/sources?${query.toString()}`)
+    },
     /**
      * The past sessions of the session's user, newest first (`GET /sessions/:id/history`). Needs the
      * server option `history`: else it throws `NOT_FOUND` (404). A pay link gets `UNAUTHORIZED` (403).

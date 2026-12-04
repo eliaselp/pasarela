@@ -131,6 +131,8 @@ export class OpenRampModal extends LitElement {
   /** Transfer source picker: the token list is open, and its search text */
   private _tokenOpen = false
   private _tokenQuery = ''
+  private _walletTokenOpen = false
+  private _walletTokenQuery = ''
   private _sdkCleanup: (() => void) | undefined
 
   constructor() {
@@ -1008,6 +1010,10 @@ export class OpenRampModal extends LitElement {
             )}
           </div>`
         : nothing}
+      ${isWallet && s.source
+        ? html`<div class="hint">Pagando con: <strong>${s.source.symbol ?? s.source.token}</strong> · ${displayChain(s.source.chain)}</div>`
+        : nothing}
+      ${isWallet && s.sources?.length ? this._renderWalletTokenPicker(s) : nothing}
       ${isWallet && s.balances.length ? this._renderBalancePicker(m, s) : nothing}
       ${this._renderErrorNotice(s.error)}
       <div class="stack">
@@ -1044,6 +1050,70 @@ export class OpenRampModal extends LitElement {
           </button>`
         })}
       </div>
+    `
+  }
+
+  private _renderWalletTokenPicker(s: Snapshot) {
+    const c = this.controller!
+    const q = this._walletTokenQuery.trim().toLowerCase()
+    const rows = (s.sources ?? [])
+      .flatMap((chain) => chain.tokens.map((token) => ({ chain, token })))
+      .filter(
+        ({ chain, token }) =>
+          !q ||
+          token.symbol.toLowerCase().includes(q) ||
+          (token.name ?? '').toLowerCase().includes(q) ||
+          chain.name.toLowerCase().includes(q),
+      )
+      .slice(0, 80)
+    return html`
+      <details
+        class="stack"
+        style="margin-top:10px"
+        ?open=${this._walletTokenOpen}
+        @toggle=${(e: Event) => {
+          this._walletTokenOpen = (e.currentTarget as HTMLDetailsElement).open
+        }}
+      >
+        <summary class="hint" style="cursor:pointer">¿No ves tu token? Paga con otro</summary>
+        <div class="stack" style="margin-top:8px">
+          <input
+            class="input"
+            type="search"
+            placeholder="Buscar token o red"
+            .value=${this._walletTokenQuery}
+            @input=${(e: Event) => {
+              this._walletTokenQuery = (e.target as HTMLInputElement).value
+              this.requestUpdate()
+            }}
+          />
+          ${rows.length
+            ? html`<div class="rows" role="listbox" aria-label="Tokens disponibles">
+                ${rows.map(
+                  ({ chain, token }) => html`
+                    <button
+                      class="row"
+                      type="button"
+                      role="option"
+                      @click=${() => {
+                        c.setSource({ chain: chain.chain, token: token.token, symbol: token.symbol, decimals: token.decimals })
+                        this._walletTokenOpen = false
+                        this._walletTokenQuery = ''
+                        this.requestUpdate()
+                      }}
+                    >
+                      <span class="row-main">
+                        <span class="row-title">${token.symbol}</span>
+                        <span class="row-sub">${chain.name}</span>
+                      </span>
+                      <span class="row-end">${token.name ?? ''}</span>
+                    </button>
+                  `,
+                )}
+              </div>`
+            : html`<div class="hint">No hay tokens que coincidan.</div>`}
+        </div>
+      </details>
     `
   }
 

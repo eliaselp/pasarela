@@ -681,6 +681,9 @@ export class RampController {
       return this.refreshQuotes()
     }
     this.set({ screen: 'amount', amountSide: this.opts.flow?.amountSide ?? 'source' })
+    // The wallet picker can offer every token Relay knows on the chains the wallet can sign,
+    // beyond the balances the adapter reads eagerly (native + USDC).
+    if (method === 'wallet') void this.loadSources('wallet')
   }
 
   /** Default pay-with token: the largest wallet balance, else USDC on a chain other than the destination. */
@@ -705,8 +708,16 @@ export class RampController {
     if (this.sourcesFor === method && this.snap.sources) return
     this.sourcesFor = method
     try {
-      const { chains } = await this.opts.client.sources(this.opts.clientSecret, method)
-      if (!this.destroyed && this.sourcesFor === method && Array.isArray(chains)) this.set({ sources: chains })
+      // A wallet can only sign on its own chains. Narrow the server list so the picker does not
+      // offer a token that would fail later at the signature step (for example Tempo or a testnet).
+      let chains: string[] | undefined
+      if (method === 'wallet' && this.opts.wallet) {
+        const accounts = await this.opts.wallet.getAccounts().catch(() => [])
+        const seen = [...new Set(accounts.map((a) => a.chain))]
+        if (seen.length) chains = seen
+      }
+      const list = await this.opts.client.sources(this.opts.clientSecret, method, chains)
+      if (!this.destroyed && this.sourcesFor === method && Array.isArray(list.chains)) this.set({ sources: list.chains })
     } catch {
       if (this.sourcesFor === method) this.sourcesFor = undefined
     }

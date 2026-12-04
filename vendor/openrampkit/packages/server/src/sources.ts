@@ -13,13 +13,22 @@ const SOURCE_METHODS = new Set(['transfer', 'exchange_transfer', 'wallet'])
 /** How long the merged list stays cached (adapters cache their own lists for longer) */
 const SOURCES_TTL_SEC = 60 * 60
 /** Time for one adapter's list. A slow adapter is left out, and the answer is not cached. */
-const SOURCES_TIMEOUT_MS = 5000
+const SOURCES_TIMEOUT_MS = 8000
+/** More chains than this in one request is a mistake: the answer would be too large to be useful. */
+const MAX_SOURCE_CHAINS = 20
 
 export async function sourcesRoute(rt: Runtime, req: Request, rec: SessionRecord): Promise<Response> {
-  const method = new URL(req.url).searchParams.get('method') ?? 'transfer'
+  const url = new URL(req.url)
+  const method = url.searchParams.get('method') ?? 'transfer'
   if (!SOURCE_METHODS.has(method)) return errorResponse(openRampError('BAD_REQUEST', { message: '`method` must be transfer, exchange_transfer or wallet.' }), 400)
   if (rec.direction === 'withdraw') return errorResponse(openRampError('BAD_REQUEST', { message: 'A withdrawal has a fixed source.' }), 409)
-  return json({ chains: await sourceChains(rt, method) })
+  const raw = url.searchParams.get('chains')
+  const requested = raw
+    ? [...new Set(raw.split(',').map((c) => c.trim()).filter(Boolean))]
+        .filter((c) => !!CHAINS[c] && !CHAINS[c]!.testnet)
+        .slice(0, MAX_SOURCE_CHAINS)
+    : undefined
+  return json({ chains: await sourceChains(rt, method, requested) })
 }
 
 /**
@@ -28,8 +37,10 @@ export async function sourcesRoute(rt: Runtime, req: Request, rec: SessionRecord
  * with no USDC joins the list only when an adapter lists a token on it. Cached for an hour when every
  * adapter answered.
  */
-export async function sourceChains(rt: Runtime, method: string): Promise<SourceChain[]> {
-  const chains = defaultSourceChains()
+export async function sourceChains(rt: Runtime, method: string, requested?: string[]): Promise<SourceChain[]> {
+  // A request may narrow the list to the chains the connected wallet can sign (for `wallet`).
+  // Unknown or testnet chains are not added by this path: the caller passes only supported ones.
+  const chains = requested && requested.length ? [...new Set(requested)] : defaultSourceChains()
   const adapters = [...rt.adapters.values()].filter((a) => a.sourceTokens && a.legs.some((l) => l.methods?.includes(method)))
   const load = async (): Promise<{ lists: SourceToken[][]; complete: boolean }> => {
     const settled = await Promise.allSettled(
@@ -43,7 +54,7 @@ export async function sourceChains(rt: Runtime, method: string): Promise<SourceC
   let lists: SourceToken[][] = []
   if (adapters.length) {
     const kv = scopedKV(rt.store, 'sources')
-    const key = `m:${method}`
+    const key = `m:${method}:${[...chains].sort().join(',')}`
     const hit = await kv.get<SourceToken[][]>(key)
     if (Array.isArray(hit)) lists = hit
     else {
