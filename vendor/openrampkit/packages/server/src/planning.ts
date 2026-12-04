@@ -229,6 +229,16 @@ async function firstFailureOfSession(rt: Runtime, sessionId: string, adapterId: 
  * Returns the public view of each quote (see `publicQuote`); the full quotes go into `rec.quotes`.
  */
 export async function quotes(rt: Runtime, rec: SessionRecord, body: QuotesBody): Promise<{ quotes: PublicQuote[]; errors: OpenRampError[] }> {
+  // A Billing session carries the invoice amount in metadata. The destination amount is fixed:
+  // editing the checkout URL's amount must not produce a cheaper quote.
+  const fixedAmount = rec.metadata?.invoiceAmount
+  if (fixedAmount && ((body.amountSide ?? 'source') !== 'destination' || cmp(body.amount, fixedAmount) !== 0)) {
+    const currency = rec.metadata?.invoiceCurrency
+    throw new OpenRampException(
+      openRampError('BAD_REQUEST', { message: `This payment has a fixed destination amount of ${fixedAmount}${currency ? ` ${currency}` : ''}.` }),
+      400,
+    )
+  }
   if (!rec.plan) await plan(rt, rec, { walletConnected: rec.walletConnected ?? false })
   const candidates = rec.plan!.pathways.filter((p) => p.method === body.method && p.group !== 'unavailable')
   if (!candidates.length) throw new OpenRampException(openRampError('NO_QUOTES'), 422)

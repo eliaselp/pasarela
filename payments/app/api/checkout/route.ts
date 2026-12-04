@@ -90,6 +90,10 @@ export async function POST(request: Request) {
   const email = typeof body.email === 'string' ? body.email.trim().slice(0, 254) : undefined
   const metadata = cleanMetadata(body.metadata, invoiceId)
   metadata.billingUserId = tenantId
+  // The invoice amount is fixed. The quote route reads these two fields and refuses any other
+  // destination amount, so editing the `amount` query parameter cannot underpay the invoice.
+  metadata.invoiceAmount = amount
+  metadata.invoiceCurrency = settlement.symbol
 
   try {
     const session = await getOpenRamp().sessions.create({
