@@ -53,6 +53,16 @@ export type LifiOptions = {
   /** LI.FI route `order`. Default: LI.FI picks. */
   order?: 'FASTEST' | 'CHEAPEST'
   /**
+   * Only these LI.FI bridge tools may route (LI.FI `allowBridges` keys, for example
+   * `['across','mayan','polymerStandard']`). Empty: LI.FI decides. Use it to keep routes on
+   * non-custodial/decentralized bridges and to exclude a provider (for example `relay`).
+   */
+  allowBridges?: string[]
+  /** LI.FI bridge tools to exclude (`denyBridges`). */
+  denyBridges?: string[]
+  /** LI.FI bridge tools to prefer (`preferBridges`). */
+  preferBridges?: string[]
+  /**
    * JSON-RPC URLs per CAIP-2 chain. The adapter uses them to check the ERC-20 approval allowance on the
    * source chain, and the delivery `Transfer` log on the destination chain. Defaults to public RPCs for
    * the main EVM chains; set your own for production.
@@ -480,6 +490,9 @@ export function lifi(opts: LifiOptions = {}) {
       ...(opts.feeBps ? { fee: String(opts.feeBps / 10_000) } : {}),
       ...(opts.slippageBps !== undefined ? { slippage: String(Math.max(0, Math.min(10_000, Math.round(opts.slippageBps))) / 10_000) } : {}),
       ...(opts.order ? { order: opts.order } : {}),
+      ...(opts.allowBridges?.length ? { allowBridges: opts.allowBridges.join(',') } : {}),
+      ...(opts.denyBridges?.length ? { denyBridges: opts.denyBridges.join(',') } : {}),
+      ...(opts.preferBridges?.length ? { preferBridges: opts.preferBridges.join(',') } : {}),
     }
     const q = await fetchQuote(ctx, exactOut, params)
     checkRoute(q, params)

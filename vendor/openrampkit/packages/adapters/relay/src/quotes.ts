@@ -95,6 +95,9 @@ export function quotes(rt: RelayRuntime, deposits: Pick<DepositAddresses, 'depos
       }
     }
 
+    if (rt.opts.directOnly) {
+      throw new OpenRampException(openRampError('NO_QUOTES', { message: 'Relay is configured for direct transfers only.' }), 422)
+    }
     const outDec = await decimalsOf(ctx, dest)
     const exactOut = !input.amountIn && !!input.amountOut
     const body = {
@@ -155,6 +158,9 @@ export function quotes(rt: RelayRuntime, deposits: Pick<DepositAddresses, 'depos
       }
     }
 
+    if (rt.opts.directOnly) {
+      throw new OpenRampException(openRampError('NO_QUOTES', { message: 'Relay is configured for direct transfers only.' }), 422)
+    }
     const nominal = cmp(given, '0') <= 0
     const amount = nominal ? nominalAmount(inDec) : given
     // From an exchange, a refund to the sender goes to the exchange's hot wallet: prefer the user's wallet.

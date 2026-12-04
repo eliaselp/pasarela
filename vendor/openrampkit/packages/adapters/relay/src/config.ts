@@ -8,6 +8,12 @@ import type { PollSpec } from '@openrampkit/core'
 export type RelayOptions = {
   /** Relay API key (x-api-key). Needed for GET /requests/v3 and higher rate limits. */
   apiKey?: string
+  /**
+   * Only handle a same-chain, same-token transfer (a plain wallet move). Cross-chain quotes go to
+   * another adapter. The token list (`sourceTokens`) still works, and no Relay API call is made for
+   * the direct transfer.
+   */
+  directOnly?: boolean
   /** Default https://api.relay.link. Testnets: https://api.testnets.relay.link */
   baseUrl?: string
   /** App fee in basis points, paid to `recipient` (accrues as a claimable balance at Relay) */

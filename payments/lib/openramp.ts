@@ -31,23 +31,32 @@ function buildAdapters() {
   const adapters = []
   const relayEnabled = (process.env.RELAY_ENABLED || 'true') !== 'false'
   const lifiEnabled = (process.env.LIFI_ENABLED || 'false') === 'true'
+  const list = (value: string | undefined): string[] =>
+    (value || '').split(',').map((v) => v.trim()).filter(Boolean)
 
   if (relayEnabled) {
     adapters.push(
       relay({
         ...(process.env.RELAY_API_KEY ? { apiKey: process.env.RELAY_API_KEY } : {}),
+        ...(process.env.RELAY_DIRECT_ONLY === 'true' ? { directOnly: true } : {}),
         rpcUrls,
         slippageBps: Number(process.env.RELAY_SLIPPAGE_BPS || '50'),
       }),
     )
   }
   if (lifiEnabled) {
+    const allowBridges = list(process.env.LIFI_ALLOW_BRIDGES)
+    const denyBridges = list(process.env.LIFI_DENY_BRIDGES)
+    const preferBridges = list(process.env.LIFI_PREFER_BRIDGES)
     adapters.push(
       lifi({
         ...(process.env.LIFI_API_KEY ? { apiKey: process.env.LIFI_API_KEY } : {}),
         integrator: process.env.LIFI_INTEGRATOR || 'pasarela',
         order: 'CHEAPEST',
         slippageBps: Number(process.env.LIFI_SLIPPAGE_BPS || '50'),
+        ...(allowBridges.length ? { allowBridges } : {}),
+        ...(denyBridges.length ? { denyBridges } : {}),
+        ...(preferBridges.length ? { preferBridges } : {}),
         rpcUrls,
         verifyOnChain: true,
       }),
