@@ -18,9 +18,7 @@ Envía la API key del usuario en la cabecera:
 X-API-Key: <api-key>
 ```
 
-La clave se genera/rota desde **Billing → Usuarios** (superadministrador) o al
-crear el usuario. Solo se muestra completa una vez. No es la app key interna de
-Payment: esa es server-to-server y no se expone.
+La clave de esta API se genera al crear el usuario (desde **Billing → Usuarios**, superadministrador) y solo se muestra completa una vez. No es la clave de Payment: esa se rota en **Configuración → OpenRampKit**. La app key de Payment es server-to-server y no se expone.
 
 Sin clave o con una clave inválida:
 
